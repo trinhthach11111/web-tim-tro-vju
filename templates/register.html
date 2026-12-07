@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Đăng ký tài khoản{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h4 class="fw-bold text-center mb-4">Đăng ký tài khoản</h4>
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label">Tên đăng nhập</label>
+                        <input type="text" name="username" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" name="email" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mật khẩu</label>
+                        <input type="password" name="password" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Bạn là:</label>
+                        <select name="role" class="form-select">
+                            <option value="student">Sinh viên / Người tìm trọ</option>
+                            <option value="landlord">Chủ trọ / Người đăng phòng</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-semibold">Tạo tài khoản</button>
+                </form>
+                <p class="text-center mt-3 mb-0 small">Đã có tài khoản? <a href="/login">Đăng nhập ngay</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Đăng tin phòng trọ mới{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h4 class="fw-bold mb-4 text-primary"><i class="bi bi-house-add me-2"></i>Đăng phòng trọ mới</h4>
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Tiêu đề tin đăng</label>
+                        <input type="text" name="title" class="form-control" placeholder="VD: Phòng khép kín có ban công gần ĐH Việt Nhật" required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giá thuê (VNĐ/tháng)</label>
+                            <input type="number" name="price" class="form-control" placeholder="3000000" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Phân khúc</label>
+                            <select name="tier" class="form-select" required>
+                                <option value="re">Phòng giá rẻ</option>
+                                <option value="vua" selected>Phòng đủ ở (Tầm trung)</option>
+                                <option value="xin">Phòng xịn (Cao cấp)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Khu vực / Quận</label>
+                            <select name="area_district" class="form-select" required>
+                                <option value="Nam Từ Liêm">Nam Từ Liêm</option>
+                                <option value="Bắc Từ Liêm">Bắc Từ Liêm</option>
+                                <option value="Cầu Giấy">Cầu Giấy</option>
+                                <option value="Thanh Xuân">Thanh Xuân</option>
+                                <option value="Hà Đông">Hà Đông</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Địa chỉ cụ thể</label>
+                        <input type="text" name="address" class="form-control" placeholder="Số nhà, ngõ, đường, phường..." required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Vĩ độ (Latitude)</label>
+                            <input type="text" name="latitude" class="form-control" value="21.031500" required>
+                            <div class="form-text">Lấy từ Google Maps (chuột phải vào vị trí phòng).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Kinh độ (Longitude)</label>
+                            <input type="text" name="longitude" class="form-control" value="105.768900" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mô tả chi tiết tiện ích, điện nước</label>
+                        <textarea name="description" class="form-control" rows="4" required></textarea>
+                    </div>
+
+                    <hr>
+                    <h6 class="fw-bold mb-3">Hình ảnh & Không gian phòng</h6>
+                    <div class="mb-3">
+                        <label class="form-label">Ảnh chụp thực tế phòng (chọn được nhiều ảnh)</label>
+                        <input type="file" name="normal_images" class="form-control" accept="image/*" multiple>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label">Ảnh sơ đồ mặt bằng 2D (tùy chọn)</label>
+                            <input type="file" name="floorplan_2d" class="form-control" accept="image/*">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Ảnh toàn cảnh 360° (tùy chọn)</label>
+                            <input type="file" name="view_360" class="form-control" accept="image/*">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold">Đăng phòng lên hệ thống</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
