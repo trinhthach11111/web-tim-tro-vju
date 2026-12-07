@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}{{ room.title }} - Chi tiết phòng trọ{% endblock %}
+
+{% block content %}
+<!-- Thư viện Bản đồ Leaflet.js & Trình xem 360° Pannellum.js -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Trang chủ</a></li>
+        <li class="breadcrumb-item"><a href="/?district={{ room.area_district }}">{{ room.area_district }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ room.title }}</li>
+    </ol>
+</nav>
+
+<div class="row g-4">
+    <!-- CỘT TRÁI: HÌNH ẢNH 2D/360°, THÔNG TIN CHI TIẾT & ĐÁNH GIÁ -->
+    <div class="col-lg-8">
+        <!-- Khu vực xem hình ảnh đa chế độ -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white pt-3 pb-0 border-bottom-0">
+                <ul class="nav nav-tabs" id="mediaTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold" id="photos-tab" data-bs-toggle="tab" data-bs-target="#photos-pane" type="button" role="tab">
+                            <i class="bi bi-images me-1"></i>Ảnh thực tế ({{ normal_images|length }})
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" id="plan2d-tab" data-bs-toggle="tab" data-bs-target="#plan2d-pane" type="button" role="tab">
+                            <i class="bi bi-grid-1x2 me-1"></i>Sơ đồ mặt bằng 2D
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" id="view360-tab" data-bs-toggle="tab" data-bs-target="#view360-pane" type="button" role="tab">
+                            <i class="bi bi-globe me-1"></i>Xem không gian 360° (3D)
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body">
+                <div class="tab-content" id="mediaTabsContent">
+                    <!-- Tab 1: Ảnh chụp thực tế -->
+                    <div class="tab-pane fade show active" id="photos-pane" role="tabpanel">
+                        {% if normal_images %}
+                            <div id="roomCarousel" class="carousel slide" data-bs-ride="carousel">
+                                <div class="carousel-inner rounded">
+                                    {% for img in normal_images %}
+                                    <div class="carousel-item {% if loop.first %}active{% endif %}">
+                                        <img src="{{ url_for('static', filename='uploads/' + img) }}" class="d-block w-100" style="height: 420px; object-fit: cover;" alt="Ảnh phòng">
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% if normal_images|length > 1 %}
+                                <button class="carousel-control-prev" type="button" data-bs-target="#roomCarousel" data-bs-slide="prev">
+                                    <span class="carousel-control-prev-icon bg-dark rounded-circle p-2"></span>
+                                </button>
+                                <button class="carousel-control-next" type="button" data-bs-target="#roomCarousel" data-bs-slide="next">
+                                    <span class="carousel-control-next-icon bg-dark rounded-circle p-2"></span>
+                                </button>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <div class="text-center py-5 bg-light rounded">
+                                <i class="bi bi-camera text-muted fs-1"></i>
+                                <p class="text-muted mt-2 mb-0">Chủ trọ chưa tải ảnh thực tế cho phòng này.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Tab 2: Sơ đồ mặt bằng 2D -->
+                    <div class="tab-pane fade" id="plan2d-pane" role="tabpanel">
+                        {% if floorplan_2d %}
+                            <div class="text-center bg-light p-2 rounded">
+                                <img src="{{ url_for('static', filename='uploads/' + floorplan_2d) }}" class="img-fluid rounded" style="max-height: 420px;" alt="Sơ đồ 2D">
+                            </div>
+                        {% else %}
+                            <div class="text-center py-5 bg-light rounded">
+                                <i class="bi bi-rulers text-muted fs-1"></i>
+                                <p class="text-muted mt-2 mb-0">Chưa có bản vẽ sơ đồ mặt bằng 2D cho phòng này.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Tab 3: Không gian 360° -->
+                    <div class="tab-pane fade" id="view360-pane" role="tabpanel">
+                        {% if view_360 %}
+                            <div id="panorama" style="width: 100%; height: 420px;" class="rounded"></div>
+                            <small class="text-muted d-block mt-2"><i class="bi bi-mouse me-1"></i>Giữ chuột trái và kéo để xoay 360° xung quanh phòng.</small>
+                        {% else %}
+                            <div class="text-center py-5 bg-light rounded">
+                                <i class="bi bi-badge-3d text-muted fs-1"></i>
+                                <p class="text-muted mt-2 mb-0">Chưa có ảnh toàn cảnh 360° cho phòng này.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mô tả chi tiết phòng -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <h3 class="fw-bold mb-0">{{ room.title }}</h3>
+                    {% if room.tier == 're' %}
+                        <span class="badge bg-success fs-6">Phòng giá rẻ</span>
+                    {% elif room.tier == 'vua' %}
+                        <span class="badge bg-info text-dark fs-6">Đủ để ở</span>
+                    {% else %}
+                        <span class="badge bg-warning text-dark fs-6">Phòng xịn</span>
+                    {% endif %}
+                </div>
+
+                <h4 class="text-danger fw-bold mb-3">{{ "{:,}".format(room.price) }} VNĐ / tháng</h4>
+                <p class="text-muted mb-3"><i class="bi bi-geo-alt-fill text-primary me-1"></i><strong>Địa chỉ:</strong> {{ room.address }} ({{ room.area_district }})</p>
+                
+                <hr>
+                <h5 class="fw-bold mb-2">Mô tả & Tiện ích</h5>
+                <p style="white-space: pre-line;" class="text-secondary mb-0">{{ room.description }}</p>
+            </div>
+        </div>
+
+        <!-- Khu vực Đánh giá & Bình luận -->
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">
+                    <i class="bi bi-chat-square-text text-primary me-2"></i>Đánh giá từ người thuê ({{ reviews|length }})
+                    {% if avg_rating %}
+                        <span class="badge bg-warning text-dark ms-2"><i class="bi bi-star-fill"></i> {{ avg_rating }} / 5</span>
+                    {% endif %}
+                </h5>
+
+                <!-- Form viết đánh giá -->
+                {% if session.get('user_id') %}
+                <form method="POST" action="/room/{{ room.id }}/review" class="bg-light p-3 rounded mb-4">
+                    <div class="row g-2 align-items-center mb-2">
+                        <div class="col-auto">
+                            <label class="fw-semibold">Chấm điểm:</label>
+                        </div>
+                        <div class="col-auto">
+                            <select name="rating" class="form-select form-select-sm" required>
+                                <option value="5" selected>5 sao - Rất hài lòng</option>
+                                <option value="4">4 sao - Tốt</option>
+                                <option value="3">3 sao - Bình thường</option>
+                                <option value="2">2 sao - Tạm được</option>
+                                <option value="1">1 sao - Không nên thuê</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <textarea name="comment" class="form-control" rows="2" placeholder="Chia sẻ trải nghiệm thực tế về giá điện nước, an ninh, chủ trọ..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Gửi đánh giá</button>
+                </form>
+                {% else %}
+                <div class="alert alert-secondary py-2 mb-4">
+                    Bạn cần <a href="/login" class="fw-semibold">đăng nhập</a> để viết đánh giá cho phòng trọ này.
+                </div>
+                {% endif %}
+
+                <!-- Danh sách đánh giá -->
+                {% for rv in reviews %}
+                <div class="border-bottom pb-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold"><i class="bi bi-person-circle me-1 text-secondary"></i>{{ rv.username }}</span>
+                        <small class="text-muted">{{ rv.created_at.strftime('%d/%m/%Y %H:%M') if rv.created_at else '' }}</small>
+                    </div>
+                    <div class="text-warning small my-1">
+                        {% for i in range(rv.rating) %}<i class="bi bi-star-fill"></i>{% endfor %}
+                        {% for i in range(5 - rv.rating) %}<i class="bi bi-star"></i>{% endfor %}
+                    </div>
+                    <p class="mb-0 text-dark">{{ rv.comment }}</p>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">Chưa có đánh giá nào. Hãy là người đầu tiên nhận xét phòng này!</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- CỘT PHẢI: THÔNG TIN NGƯỜI ĐĂNG & BẢN ĐỒ VỊ TRÍ -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <h6 class="fw-bold text-uppercase text-muted mb-3">Thông tin liên hệ</h6>
+                <div class="d-flex align-items-center mb-3">
+                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 48px; height: 48px;">
+                        <i class="bi bi-person-fill fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold">{{ room.owner_name or 'Chủ trọ' }}</div>
+                        <small class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Đã xác thực tài khoản</small>
+                    </div>
+                </div>
+                <a href="https://www.google.com/maps?q={{ room.latitude }},{{ room.longitude }}" target="_blank" class="btn btn-outline-primary w-100 fw-semibold">
+                    <i class="bi bi-sign-turn-right me-1"></i>Chỉ đường trên Google Maps
+                </a>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <h6 class="fw-bold text-uppercase text-muted mb-2"><i class="bi bi-map me-1"></i>Vị trí trên bản đồ</h6>
+                <p class="small text-muted mb-2">{{ room.address }}</p>
+                <div id="room-map" style="height: 320px; width: 100%;" class="rounded border"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Script khởi tạo Bản đồ Leaflet & Trình xem 360° Pannellum -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+<script>
+    // 1. Khởi tạo bản đồ Leaflet
+    const lat = parseFloat("{{ room.latitude }}");
+    const lng = parseFloat("{{ room.longitude }}");
+    const map = L.map('room-map').setView([lat, lng], 16);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    L.marker([lat, lng]).addTo(map)
+        .bindPopup("<b>{{ room.title }}</b><br>{{ room.address }}")
+        .openPopup();
+
+    // 2. Khởi tạo trình xem 360° khi người dùng bấm sang tab 360°
+    {% if view_360 %}
+    let panoramaViewer = null;
+    const view360Tab = document.getElementById('view360-tab');
+    view360Tab.addEventListener('shown.bs.tab', function () {
+        if (!panoramaViewer) {
+            panoramaViewer = pannellum.viewer('panorama', {
+                "type": "equirectangular",
+                "panorama": "{{ url_for('static', filename='uploads/' + view_360) }}",
+                "autoLoad": true
+            });
+        } else {
+            panoramaViewer.resize();
+        }
+    });
+    {% endif %}
+</script>
+{% endblock %}

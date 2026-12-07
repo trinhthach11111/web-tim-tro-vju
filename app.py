@@ -175,7 +175,75 @@ def add_room():
 
 @app.route('/room/<int:room_id>')
 def room_detail(room_id):
-    return f"Trang chi tiết phòng số {room_id} (Sẽ hoàn thiện Bản đồ, 2D/360° và Đánh giá ở Giai đoạn 4)"
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    # Lấy thông tin phòng và tên người đăng
+    cursor.execute("""
+        SELECT r.*, u.username AS owner_name
+        FROM rooms r
+        LEFT JOIN users u ON r.owner_id = u.id
+        WHERE r.id = %s
+    """, (room_id,))
+    room = cursor.fetchone()
+
+    if not room:
+        cursor.close()
+        conn.close()
+        flash('Không tìm thấy phòng trọ này.', 'danger')
+        return redirect(url_for('home'))
+
+    # Lấy danh sách hình ảnh phân loại theo từng tab (thường, 2D, 360°)
+    cursor.execute("SELECT image_url, image_type FROM room_images WHERE room_id = %s", (room_id,))
+    images = cursor.fetchall()
+    normal_images = [img['image_url'] for img in images if img['image_type'] == 'normal']
+    floorplan_2d = next((img['image_url'] for img in images if img['image_type'] == '2d_floorplan'), None)
+    view_360 = next((img['image_url'] for img in images if img['image_type'] == '360_view'), None)
+
+    # Lấy danh sách đánh giá
+    cursor.execute("""
+        SELECT rv.*, u.username
+        FROM reviews rv
+        JOIN users u ON rv.user_id = u.id
+        WHERE rv.room_id = %s
+        ORDER BY rv.created_at DESC
+    """, (room_id,))
+    reviews = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    avg_rating = round(sum(r['rating'] for r in reviews) / len(reviews), 1) if reviews else None
+
+    return render_template(
+        'room_detail.html',
+        room=room,
+        normal_images=normal_images,
+        floorplan_2d=floorplan_2d,
+        view_360=view_360,
+        reviews=reviews,
+        avg_rating=avg_rating
+    )
+
+@app.route('/room/<int:room_id>/review', methods=['POST'])
+@login_required
+def add_review(room_id):
+    rating = int(request.form.get('rating', 5))
+    rating = max(1, min(5, rating))
+    comment = request.form.get('comment', '').strip()
+
+    if comment:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO reviews (room_id, user_id, rating, comment) VALUES (%s, %s, %s, %s)",
+            (room_id, session['user_id'], rating, comment)
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        flash('Cảm ơn bạn đã gửi đánh giá!', 'success')
+
+    return redirect(url_for('room_detail', room_id=room_id))
 
 if __name__ == '__main__':
     app.run(debug=True)
