@@ -10,11 +10,13 @@
                 <label class="form-label fw-semibold">Khu vực / Quận</label>
                 <select name="district" class="form-select">
                     <option value="">-- Tất cả khu vực --</option>
-                    <option value="Nam Từ Liêm" {% if selected_district == 'Nam Từ Liêm' %}selected{% endif %}>Nam Từ Liêm (Mỹ Đình, Phú Đô)</option>
-                    <option value="Bắc Từ Liêm" {% if selected_district == 'Bắc Từ Liêm' %}selected{% endif %}>Bắc Từ Liêm (Nhổn, Cổ Nhuế)</option>
-                    <option value="Cầu Giấy" {% if selected_district == 'Cầu Giấy' %}selected{% endif %}>Cầu Giấy</option>
-                    <option value="Thanh Xuân" {% if selected_district == 'Thanh Xuân' %}selected{% endif %}>Thanh Xuân</option>
-                    <option value="Hà Đông" {% if selected_district == 'Hà Đông' %}selected{% endif %}>Hà Đông</option>
+                    {% for group_name, areas in hanoi_areas.items() %}
+                        <optgroup label="{{ group_name }}">
+                            {% for area_name in areas %}
+                                <option value="{{ area_name }}" {% if selected_district == area_name %}selected{% endif %}>{{ area_name }}</option>
+                            {% endfor %}
+                        </optgroup>
+                    {% endfor %}
                 </select>
             </div>
             <div class="col-md-3">

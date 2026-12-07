@@ -1,5 +1,7 @@
 import os
+import re
 import uuid
+import requests
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -15,6 +17,50 @@ app.secret_key = os.getenv('SECRET_KEY', 'dev_key')
 UPLOAD_FOLDER = os.path.join('static', 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+
+HANOI_AREAS = {
+    'Khu vực Nội thành': {
+        'Nam Từ Liêm': (21.0169, 105.7634),
+        'Bắc Từ Liêm': (21.0715, 105.7582),
+        'Cầu Giấy': (21.0362, 105.7906),
+        'Thanh Xuân': (20.9938, 105.8114),
+        'Hà Đông': (20.9719, 105.7788),
+        'Đống Đa': (21.0181, 105.8299),
+        'Ba Đình': (21.0338, 105.8260),
+        'Hai Bà Trưng': (21.0091, 105.8548),
+        'Hoàn Kiếm': (21.0285, 105.8542),
+        'Tây Hồ': (21.0695, 105.8235),
+        'Hoàng Mai': (20.9762, 105.8530),
+        'Long Biên': (21.0367, 105.8950),
+    },
+    'Ngoại thành & Khu vực lân cận': {
+        'Hòa Lạc': (21.0130, 105.5260),
+        'Thạch Thất': (21.0458, 105.5655),
+        'Hoài Đức': (21.0268, 105.7126),
+        'Thanh Trì': (20.9422, 105.8473),
+        'Gia Lâm': (21.0217, 105.9437),
+        'Đông Anh': (21.1376, 105.8479),
+        'Đan Phượng': (21.0914, 105.6673),
+        'Quốc Oai': (20.9906, 105.6406),
+        'Chương Mỹ': (20.9221, 105.7024),
+        'Thanh Oai': (20.8588, 105.7720),
+        'Thường Tín': (20.8697, 105.8626),
+        'Sóc Sơn': (21.2582, 105.8488),
+        'Mê Linh': (21.1795, 105.7219),
+        'Sơn Tây': (21.1388, 105.5055),
+        'Phúc Thọ': (21.1045, 105.5625),
+        'Ba Vì': (21.1995, 105.4240),
+        'Phú Xuyên': (20.7355, 105.9135),
+        'Ứng Hòa': (20.7285, 105.7745),
+        'Mỹ Đức': (20.6885, 105.7365),
+    }
+}
+
+AREA_COORDS = {name: coords for group in HANOI_AREAS.values() for name, coords in group.items()}
+
+@app.context_processor
+def inject_hanoi_areas():
+    return dict(hanoi_areas=HANOI_AREAS, area_coords=AREA_COORDS)
 
 def login_required(f):
     @wraps(f)
@@ -32,6 +78,58 @@ def save_uploaded_file(file_obj):
         file_obj.save(os.path.join(app.config['UPLOAD_FOLDER'], unique_name))
         return unique_name
     return None
+
+def get_coordinates(address, district):
+    headers = {'User-Agent': 'TroSinhVienVJU_StudentProject/1.0'}
+    hanoi_viewbox = '105.28,21.39,106.02,20.56'
+
+    # Bóc tách dần Số nhà -> Ngách -> Ngõ để tìm ra đầu ngõ hoặc tên đường/phố/thôn/xã gần nhất
+    no_house = re.sub(r'(?i)\b(số|sn|nhà)\s*[0-9a-zA-Z/-]+[,\s]*', '', address).strip()
+    no_ngach = re.sub(r'(?i)\bngách\s*[0-9a-zA-Z/-]+[,\s]*', '', no_house).strip()
+    no_ngo = re.sub(r'(?i)\bngõ\s*[0-9a-zA-Z/-]+[,\s]*', '', no_ngach).strip()
+
+    raw_queries = [
+        f"{address}, {district}, Hà Nội",
+        f"{no_house}, {district}, Hà Nội",
+        f"{no_ngach}, {district}, Hà Nội",
+        f"{no_ngo}, {district}, Hà Nội",
+        f"{no_ngo}, Hà Nội",
+    ]
+    queries = list(dict.fromkeys([q for q in raw_queries if not q.startswith(',')]))
+
+    for q in queries:
+        try:
+            resp = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={
+                    'q': q,
+                    'format': 'json',
+                    'limit': 1,
+                    'countrycodes': 'vn',
+                    'viewbox': hanoi_viewbox,
+                    'bounded': 1
+                },
+                headers=headers,
+                timeout=5
+            )
+            data = resp.json()
+            if data:
+                lat = float(data[0]['lat'])
+                lon = float(data[0]['lon'])
+                if 20.55 <= lat <= 21.40 and 105.28 <= lon <= 106.05:
+                    return lat, lon, True
+        except Exception:
+            pass
+
+    lat, lon = AREA_COORDS.get(district, (21.0315, 105.7689))
+    return lat, lon, False
+
+@app.route('/api/geocode')
+def api_geocode():
+    address = request.args.get('address', '').strip()
+    district = request.args.get('district', '').strip()
+    lat, lon, is_exact = get_coordinates(address, district)
+    return {'lat': lat, 'lon': lon, 'is_exact': is_exact}
 
 @app.route('/')
 def home():
@@ -136,9 +234,15 @@ def add_room():
         tier = request.form['tier']
         area_district = request.form['area_district']
         address = request.form['address'].strip()
-        latitude = float(request.form['latitude'])
-        longitude = float(request.form['longitude'])
         description = request.form['description'].strip()
+
+        lat_str = request.form.get('latitude', '').strip()
+        lon_str = request.form.get('longitude', '').strip()
+        if lat_str and lon_str:
+            latitude = float(lat_str)
+            longitude = float(lon_str)
+        else:
+            latitude, longitude, _ = get_coordinates(address, area_district)
 
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -168,17 +272,139 @@ def add_room():
         cursor.close()
         conn.close()
 
-        flash('Đăng phòng trọ thành công!', 'success')
+        flash('Đăng phòng thành công! Đã định vị tọa độ trên bản đồ.', 'success')
         return redirect(url_for('home'))
 
     return render_template('add_room.html')
+
+@app.route('/delete-room/<int:room_id>', methods=['POST'])
+@login_required
+def delete_room(room_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT id FROM rooms WHERE id = %s AND owner_id = %s",
+        (room_id, session['user_id'])
+    )
+    room = cursor.fetchone()
+
+    if not room:
+        cursor.close()
+        conn.close()
+        flash('Bạn không có quyền xóa phòng này hoặc phòng không tồn tại!', 'danger')
+        return redirect(url_for('home'))
+
+    cursor.execute("SELECT image_url FROM room_images WHERE room_id = %s", (room_id,))
+    images = cursor.fetchall()
+    for img in images:
+        filename = img['image_url'] if isinstance(img, dict) else img[0]
+        file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        if os.path.exists(file_path):
+            os.remove(file_path)
+
+    cursor.execute("DELETE FROM room_images WHERE room_id = %s", (room_id,))
+    try:
+        cursor.execute("DELETE FROM reviews WHERE room_id = %s", (room_id,))
+    except Exception:
+        pass
+    cursor.execute("DELETE FROM rooms WHERE id = %s", (room_id,))
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    flash('Đã xóa tin phòng trọ thành công!', 'success')
+    return redirect(url_for('home'))
+
+@app.route('/edit-room/<int:room_id>', methods=['GET', 'POST'])
+@login_required
+def edit_room(room_id):
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor(dictionary=True)
+    except TypeError:
+        cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT * FROM rooms WHERE id = %s AND owner_id = %s",
+        (room_id, session['user_id'])
+    )
+    room = cursor.fetchone()
+
+    if not room:
+        cursor.close()
+        conn.close()
+        flash('Bạn không có quyền sửa phòng này hoặc phòng không tồn tại!', 'danger')
+        return redirect(url_for('home'))
+
+    if request.method == 'POST':
+        title = request.form['title'].strip()
+        price = int(request.form['price'])
+        tier = request.form['tier']
+        area_district = request.form['area_district']
+        address = request.form['address'].strip()
+        description = request.form['description'].strip()
+
+        lat_str = request.form.get('latitude', '').strip()
+        lon_str = request.form.get('longitude', '').strip()
+        if lat_str and lon_str:
+            latitude = float(lat_str)
+            longitude = float(lon_str)
+        else:
+            latitude, longitude, _ = get_coordinates(address, area_district)
+
+        cursor.execute("""
+            UPDATE rooms
+            SET title = %s, price = %s, tier = %s, area_district = %s,
+                address = %s, latitude = %s, longitude = %s, description = %s
+            WHERE id = %s AND owner_id = %s
+        """, (title, price, tier, area_district, address, latitude, longitude, description, room_id, session['user_id']))
+
+        for f in request.files.getlist('normal_images'):
+            saved_name = save_uploaded_file(f)
+            if saved_name:
+                cursor.execute(
+                    "INSERT INTO room_images (room_id, image_url, image_type) VALUES (%s, %s, 'normal')",
+                    (room_id, saved_name)
+                )
+
+        saved_2d = save_uploaded_file(request.files.get('floorplan_2d'))
+        if saved_2d:
+            cursor.execute("SELECT image_url FROM room_images WHERE room_id = %s AND image_type = '2d_floorplan'", (room_id,))
+            for old in cursor.fetchall():
+                old_path = os.path.join(app.config['UPLOAD_FOLDER'], old['image_url'])
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+            cursor.execute("DELETE FROM room_images WHERE room_id = %s AND image_type = '2d_floorplan'", (room_id,))
+            cursor.execute("INSERT INTO room_images (room_id, image_url, image_type) VALUES (%s, %s, '2d_floorplan')", (room_id, saved_2d))
+
+        saved_360 = save_uploaded_file(request.files.get('view_360'))
+        if saved_360:
+            cursor.execute("SELECT image_url FROM room_images WHERE room_id = %s AND image_type = '360_view'", (room_id,))
+            for old in cursor.fetchall():
+                old_path = os.path.join(app.config['UPLOAD_FOLDER'], old['image_url'])
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+            cursor.execute("DELETE FROM room_images WHERE room_id = %s AND image_type = '360_view'", (room_id,))
+            cursor.execute("INSERT INTO room_images (room_id, image_url, image_type) VALUES (%s, %s, '360_view')", (room_id, saved_360))
+
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+        flash('Cập nhật thông tin phòng trọ thành công!', 'success')
+        return redirect(url_for('room_detail', room_id=room_id))
+
+    cursor.close()
+    conn.close()
+    return render_template('edit_room.html', room=room)
 
 @app.route('/room/<int:room_id>')
 def room_detail(room_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
-    # Lấy thông tin phòng và tên người đăng
     cursor.execute("""
         SELECT r.*, u.username AS owner_name
         FROM rooms r
@@ -193,14 +419,12 @@ def room_detail(room_id):
         flash('Không tìm thấy phòng trọ này.', 'danger')
         return redirect(url_for('home'))
 
-    # Lấy danh sách hình ảnh phân loại theo từng tab (thường, 2D, 360°)
     cursor.execute("SELECT image_url, image_type FROM room_images WHERE room_id = %s", (room_id,))
     images = cursor.fetchall()
     normal_images = [img['image_url'] for img in images if img['image_type'] == 'normal']
     floorplan_2d = next((img['image_url'] for img in images if img['image_type'] == '2d_floorplan'), None)
     view_360 = next((img['image_url'] for img in images if img['image_type'] == '360_view'), None)
 
-    # Lấy danh sách đánh giá
     cursor.execute("""
         SELECT rv.*, u.username
         FROM reviews rv

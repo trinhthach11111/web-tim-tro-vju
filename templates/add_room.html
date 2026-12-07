@@ -2,6 +2,8 @@
 {% block title %}Đăng tin phòng trọ mới{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
 <div class="row justify-content-center">
     <div class="col-md-8">
         <div class="card shadow-sm border-0">
@@ -10,7 +12,7 @@
                 <form method="POST" enctype="multipart/form-data">
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Tiêu đề tin đăng</label>
-                        <input type="text" name="title" class="form-control" placeholder="VD: Phòng khép kín có ban công gần ĐH Việt Nhật" required>
+                        <input type="text" name="title" class="form-control" placeholder="VD: Phòng khép kín ngõ 63 Lê Đức Thọ gần ĐH Việt Nhật" required>
                     </div>
 
                     <div class="row g-3 mb-3">
@@ -27,32 +29,39 @@
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold">Khu vực / Quận</label>
-                            <select name="area_district" class="form-select" required>
-                                <option value="Nam Từ Liêm">Nam Từ Liêm</option>
-                                <option value="Bắc Từ Liêm">Bắc Từ Liêm</option>
-                                <option value="Cầu Giấy">Cầu Giấy</option>
-                                <option value="Thanh Xuân">Thanh Xuân</option>
-                                <option value="Hà Đông">Hà Đông</option>
+                            <label class="form-label fw-semibold">Khu vực / Quận / Huyện</label>
+                            <select name="area_district" id="area_district" class="form-select" required>
+                                {% for group_name, areas in hanoi_areas.items() %}
+                                    <optgroup label="{{ group_name }}">
+                                        {% for area_name in areas %}
+                                            <option value="{{ area_name }}" {% if area_name == 'Nam Từ Liêm' %}selected{% endif %}>
+                                                {{ area_name }}
+                                            </option>
+                                        {% endfor %}
+                                    </optgroup>
+                                {% endfor %}
                             </select>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Địa chỉ cụ thể</label>
-                        <input type="text" name="address" class="form-control" placeholder="Số nhà, ngõ, đường, phường..." required>
+                        <label class="form-label fw-semibold">Địa chỉ cụ thể (Số nhà, ngách, ngõ, phố/thôn/xã)</label>
+                        <div class="input-group">
+                            <input type="text" name="address" id="address_input" class="form-control" placeholder="VD: Số 12 ngách 34 ngõ 63 Lê Đức Thọ, Mỹ Đình 2" required>
+                            <button type="button" id="btn_locate" class="btn btn-outline-primary fw-semibold">
+                                <i class="bi bi-crosshair me-1"></i>Tìm trên bản đồ
+                            </button>
+                        </div>
+                        <div id="locate_status" class="form-text text-muted">
+                            Nhập địa chỉ rồi bấm <strong>Tìm trên bản đồ</strong>, sau đó kéo thả ghim xanh vào đúng ngõ/nóc nhà trọ.
+                        </div>
                     </div>
 
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Vĩ độ (Latitude)</label>
-                            <input type="text" name="latitude" class="form-control" value="21.031500" required>
-                            <div class="form-text">Lấy từ Google Maps (chuột phải vào vị trí phòng).</div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Kinh độ (Longitude)</label>
-                            <input type="text" name="longitude" class="form-control" value="105.768900" required>
-                        </div>
+                    <!-- Bản đồ chọn tọa độ chính xác trong ngõ ngách -->
+                    <div class="mb-3">
+                        <div id="picker-map" style="height: 300px; width: 100%;" class="rounded border"></div>
+                        <input type="hidden" name="latitude" id="lat_input" value="21.0169">
+                        <input type="hidden" name="longitude" id="lon_input" value="105.7634">
                     </div>
 
                     <div class="mb-3">
@@ -83,4 +92,75 @@
         </div>
     </div>
 </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const areaCoords = {{ area_coords | tojson }};
+    const latInput = document.getElementById('lat_input');
+    const lonInput = document.getElementById('lon_input');
+    const districtSelect = document.getElementById('area_district');
+    const addressInput = document.getElementById('address_input');
+    const statusText = document.getElementById('locate_status');
+
+    const map = L.map('picker-map').setView([21.0169, 105.7634], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const marker = L.marker([21.0169, 105.7634], { draggable: true }).addTo(map);
+    marker.bindPopup("Kéo tôi vào đúng vị trí phòng trọ!").openPopup();
+
+    function updateCoords(lat, lon, zoomLevel) {
+        latInput.value = lat.toFixed(6);
+        lonInput.value = lon.toFixed(6);
+        marker.setLatLng([lat, lon]);
+        if (zoomLevel) {
+            map.setView([lat, lon], zoomLevel);
+        }
+    }
+
+    // Khi kéo thả ghim hoặc bấm thẳng vào ngõ trên bản đồ
+    marker.on('dragend', function () {
+        const pos = marker.getLatLng();
+        updateCoords(pos.lat, pos.lng, null);
+        statusText.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã ghim tọa độ thủ công chính xác!</span>';
+    });
+
+    map.on('click', function (e) {
+        updateCoords(e.latlng.lat, e.latlng.lng, null);
+        statusText.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã chọn điểm trực tiếp trên bản đồ!</span>';
+    });
+
+    // Khi đổi quận/huyện -> bản đồ tự bay tới khu vực đó
+    districtSelect.addEventListener('change', function () {
+        const coords = areaCoords[this.value];
+        if (coords) {
+            updateCoords(coords[0], coords[1], 14);
+        }
+    });
+
+    // Tìm đầu ngõ/phố khi bấm nút Tìm trên bản đồ
+    async function locateAddress() {
+        const address = addressInput.value.trim();
+        const district = districtSelect.value;
+        if (!address) return;
+
+        statusText.innerHTML = '<span class="text-primary">Đang dò tìm vị trí ngõ/phố...</span>';
+        try {
+            const res = await fetch(`/api/geocode?address=${encodeURIComponent(address)}&district=${encodeURIComponent(district)}`);
+            const data = await res.json();
+            updateCoords(data.lat, data.lon, 17);
+            if (data.is_exact) {
+                statusText.innerHTML = '<span class="text-success"><i class="bi bi-geo-alt-fill me-1"></i>Đã tìm thấy đường/ngõ! Bạn có thể kéo ghim xanh vào sâu hơn nếu cần.</span>';
+            } else {
+                statusText.innerHTML = '<span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Chưa có tên ngõ nhỏ này trên dữ liệu, hãy kéo ghim xanh đặt đúng vị trí phòng nhé.</span>';
+            }
+        } catch (err) {
+            statusText.innerHTML = '<span class="text-danger">Lỗi kết nối bản đồ, bạn hãy kéo ghim xanh thủ công.</span>';
+        }
+    }
+
+    document.getElementById('btn_locate').addEventListener('click', locateAddress);
+    addressInput.addEventListener('change', locateAddress);
+</script>
 {% endblock %}

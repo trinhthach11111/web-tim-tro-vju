@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Chỉnh sửa thông tin phòng{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h4 class="fw-bold mb-4 text-primary">
+                    <i class="bi bi-pencil-square me-2"></i>Chỉnh sửa tin phòng trọ
+                </h4>
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Tiêu đề tin đăng</label>
+                        <input type="text" name="title" class="form-control" value="{{ room.title }}" required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giá thuê (VNĐ/tháng)</label>
+                            <input type="number" name="price" class="form-control" value="{{ room.price|int }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Phân khúc</label>
+                            <select name="tier" class="form-select" required>
+                                <option value="re" {% if room.tier == 're' %}selected{% endif %}>Phòng giá rẻ</option>
+                                <option value="vua" {% if room.tier == 'vua' %}selected{% endif %}>Phòng đủ ở (Tầm trung)</option>
+                                <option value="xin" {% if room.tier == 'xin' %}selected{% endif %}>Phòng xịn (Cao cấp)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Khu vực / Quận / Huyện</label>
+                            <select name="area_district" id="area_district" class="form-select" required>
+                                {% for group_name, areas in hanoi_areas.items() %}
+                                    <optgroup label="{{ group_name }}">
+                                        {% for area_name in areas %}
+                                            <option value="{{ area_name }}" {% if room.area_district == area_name %}selected{% endif %}>
+                                                {{ area_name }}
+                                            </option>
+                                        {% endfor %}
+                                    </optgroup>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Địa chỉ cụ thể (Số nhà, ngách, ngõ, phố/thôn/xã)</label>
+                        <div class="input-group">
+                            <input type="text" name="address" id="address_input" class="form-control" value="{{ room.address }}" required>
+                            <button type="button" id="btn_locate" class="btn btn-outline-primary fw-semibold">
+                                <i class="bi bi-crosshair me-1"></i>Tìm lại trên bản đồ
+                            </button>
+                        </div>
+                        <div id="locate_status" class="form-text text-muted">
+                            Bạn có thể kéo thả trực tiếp ghim xanh trên bản đồ bên dưới để chỉnh lại vị trí ngõ/ngách.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div id="picker-map" style="height: 300px; width: 100%;" class="rounded border"></div>
+                        <input type="hidden" name="latitude" id="lat_input" value="{{ room.latitude }}">
+                        <input type="hidden" name="longitude" id="lon_input" value="{{ room.longitude }}">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mô tả chi tiết tiện ích, điện nước</label>
+                        <textarea name="description" class="form-control" rows="4" required>{{ room.description }}</textarea>
+                    </div>
+
+                    <hr>
+                    <h6 class="fw-bold mb-2">Cập nhật hình ảnh (Để trống nếu muốn giữ nguyên ảnh cũ)</h6>
+                    <div class="mb-3">
+                        <label class="form-label">Tải thêm ảnh chụp thực tế (chọn được nhiều ảnh)</label>
+                        <input type="file" name="normal_images" class="form-control" accept="image/*" multiple>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label">Thay ảnh sơ đồ mặt bằng 2D</label>
+                            <input type="file" name="floorplan_2d" class="form-control" accept="image/*">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Thay ảnh toàn cảnh 360°</label>
+                            <input type="file" name="view_360" class="form-control" accept="image/*">
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                            <i class="bi bi-check-lg me-1"></i>Lưu thay đổi
+                        </button>
+                        <a href="{{ url_for('room_detail', room_id=room.id) }}" class="btn btn-outline-secondary px-4">
+                            Hủy
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const areaCoords = {{ area_coords | tojson }};
+    const latInput = document.getElementById('lat_input');
+    const lonInput = document.getElementById('lon_input');
+    const districtSelect = document.getElementById('area_district');
+    const addressInput = document.getElementById('address_input');
+    const statusText = document.getElementById('locate_status');
+
+    const initLat = parseFloat(latInput.value) || 21.0169;
+    const initLon = parseFloat(lonInput.value) || 105.7634;
+
+    const map = L.map('picker-map').setView([initLat, initLon], 17);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const marker = L.marker([initLat, initLon], { draggable: true }).addTo(map);
+    marker.bindPopup("Kéo tôi vào đúng vị trí phòng trọ!").openPopup();
+
+    function updateCoords(lat, lon, zoomLevel) {
+        latInput.value = lat.toFixed(6);
+        lonInput.value = lon.toFixed(6);
+        marker.setLatLng([lat, lon]);
+        if (zoomLevel) {
+            map.setView([lat, lon], zoomLevel);
+        }
+    }
+
+    marker.on('dragend', function () {
+        const pos = marker.getLatLng();
+        updateCoords(pos.lat, pos.lng, null);
+        statusText.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã cập nhật tọa độ ghim mới!</span>';
+    });
+
+    map.on('click', function (e) {
+        updateCoords(e.latlng.lat, e.latlng.lng, null);
+        statusText.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã chọn điểm trực tiếp trên bản đồ!</span>';
+    });
+
+    districtSelect.addEventListener('change', function () {
+        const coords = areaCoords[this.value];
+        if (coords) {
+            updateCoords(coords[0], coords[1], 14);
+        }
+    });
+
+    async function locateAddress() {
+        const address = addressInput.value.trim();
+        const district = districtSelect.value;
+        if (!address) return;
+
+        statusText.innerHTML = '<span class="text-primary">Đang dò tìm vị trí ngõ/phố...</span>';
+        try {
+            const res = await fetch(`/api/geocode?address=${encodeURIComponent(address)}&district=${encodeURIComponent(district)}`);
+            const data = await res.json();
+            updateCoords(data.lat, data.lon, 17);
+            if (data.is_exact) {
+                statusText.innerHTML = '<span class="text-success"><i class="bi bi-geo-alt-fill me-1"></i>Đã tìm thấy đường/ngõ! Bạn có thể kéo ghim xanh vào sâu hơn nếu cần.</span>';
+            } else {
+                statusText.innerHTML = '<span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Chưa có tên ngõ nhỏ này trên dữ liệu, hãy kéo ghim xanh đặt đúng vị trí phòng nhé.</span>';
+            }
+        } catch (err) {
+            statusText.innerHTML = '<span class="text-danger">Lỗi kết nối bản đồ, bạn hãy kéo ghim xanh thủ công.</span>';
+        }
+    }
+
+    document.getElementById('btn_locate').addEventListener('click', locateAddress);
+</script>
+{% endblock %}
