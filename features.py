@@ -132,6 +132,21 @@ def get_cccd_image(filename):
 
 # ================= 2. TRÒ CHUYỆN TRỰC TIẾP CHỦ TRỌ - SINH VIÊN =================
 
+
+def save_chat_image(f):
+    if not f or not getattr(f, "filename", ""):
+        return None
+    ext = os.path.splitext(secure_filename(f.filename))[1].lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+        ext = ".jpg" if (getattr(f, "mimetype", "") or "").startswith("image/") else ""
+    if not ext:
+        return None
+    folder = os.path.join("static", "uploads", "chat")
+    os.makedirs(folder, exist_ok=True)
+    name = f"{uuid.uuid4().hex}{ext}"
+    f.save(os.path.join(folder, name))
+    return name
+
 @features_bp.route("/start-chat/<int:room_id>")
 def start_chat(room_id):
     user_id = session.get("user_id")
@@ -192,7 +207,7 @@ def messages(conv_id=None):
         SELECT c.*, r.title AS room_title, r.price AS room_price,
                u_stu.username AS student_name, u_stu.full_name AS student_fullname, u_stu.phone AS student_phone,
                u_lan.username AS landlord_name, u_lan.full_name AS landlord_fullname, u_lan.phone AS landlord_phone,
-               (SELECT content FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1) AS last_message,
+               (SELECT CASE WHEN content IS NOT NULL AND content != '' THEN content WHEN image_url IS NOT NULL AND image_url != '' THEN '[Hình ảnh]' ELSE '' END FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1) AS last_message,
                (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id AND sender_id != %s AND is_read = 0) AS unread_count
         FROM conversations c
         JOIN rooms r ON c.room_id = r.id
@@ -277,7 +292,7 @@ def api_get_messages(conv_id):
         {
             "id": r["id"],
             "sender_id": r["sender_id"],
-            "content": r["content"],
+            "content": r["content"] or "", "image_url": r.get("image_url") or "",
             "is_read": r["is_read"],
             "time_str": r["created_at"].strftime("%H:%M %d/%m") if r.get("created_at") else ""
         }
@@ -293,30 +308,26 @@ def api_send_message():
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"error": "Unauthorized"}), 401
-
-    data = request.get_json() or {}
-    conv_id = data.get("conversation_id")
-    content = (data.get("content") or "").strip()
-    if not conv_id or not content:
+    if request.content_type and "multipart/form-data" in request.content_type:
+        conv_id = request.form.get("conversation_id")
+        content = (request.form.get("content") or "").strip()
+        img = request.files.get("image")
+    else:
+        d = request.get_json(silent=True) or {}
+        conv_id, content, img = d.get("conversation_id"), (d.get("content") or "").strip(), None
+    if not conv_id or (not content and (not img or not img.filename)):
         return jsonify({"error": "Thiếu nội dung"}), 400
-
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("""
-        SELECT id FROM conversations
-        WHERE id = %s AND (student_id = %s OR landlord_id = %s)
-    """, (conv_id, user_id, user_id))
-    if not cursor.fetchone():
-        cursor.close()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id FROM conversations WHERE id=%s AND (student_id=%s OR landlord_id=%s)", (conv_id, user_id, user_id))
+    if not cur.fetchone():
+        cur.close()
         conn.close()
         return jsonify({"error": "Forbidden"}), 403
-
-    cursor.execute("""
-        INSERT INTO messages (conversation_id, sender_id, content, is_read)
-        VALUES (%s, %s, %s, 0)
-    """, (conv_id, user_id, content))
-    cursor.execute("UPDATE conversations SET updated_at = NOW() WHERE id = %s", (conv_id,))
+    saved = save_chat_image(img) if img else None
+    cur.execute("INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (%s, %s, %s, %s)", (conv_id, user_id, content, saved))
     conn.commit()
-    cursor.close()
+    cur.close()
     conn.close()
-    return jsonify({"status": "ok"})
+    return jsonify({"success": True})
+

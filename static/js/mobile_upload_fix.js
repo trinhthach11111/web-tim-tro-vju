@@ -1,169 +1,62 @@
 document.addEventListener("DOMContentLoaded", function () {
-  let activeCompressions = 0;
-
-  function setFormsBusy(busy) {
-    document.querySelectorAll('form button[type="submit"], form input[type="submit"]').forEach(function (btn) {
-      if (busy) {
-        if (!btn.dataset.origText) btn.dataset.origText = btn.innerHTML || btn.value;
-        btn.disabled = true;
-      } else {
-        btn.disabled = false;
-        if (btn.dataset.origText) {
-          if (btn.tagName === "INPUT") btn.value = btn.dataset.origText;
-          else btn.innerHTML = btn.dataset.origText;
-        }
-      }
-    });
+  var supportsFileReplace = false;
+  try {
+    var t = document.createElement("input"); t.type = "file";
+    var d = new DataTransfer(); d.items.add(new File(["x"], "x.txt"));
+    t.files = d.files; supportsFileReplace = t.files && t.files.length === 1;
+  } catch (e) {}
+  var activeJobs = 0;
+  function lockSubmit(locked) {
+    document.querySelectorAll('form button[type="submit"], form input[type="submit"]').forEach(function (b) { b.disabled = locked; });
   }
-
-  function compressImageFile(file, is360) {
+  function resizeFast(file, is360) {
     return new Promise(function (resolve) {
-      if (!file || !file.type || !file.type.startsWith("image/")) {
-        return resolve(file);
-      }
-      if (file.size < 450 * 1024 && /image\/(jpeg|png|webp)/.test(file.type)) {
-        return resolve(file);
-      }
-
-      const maxDim = is360 ? 3200 : 1600;
-      const quality = is360 ? 0.85 : 0.80;
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-
-      img.onload = function () {
-        try {
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w >= h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, w, h);
-          URL.revokeObjectURL(url);
-
-          canvas.toBlob(
-            function (blob) {
-              if (!blob) return resolve(file);
-              const baseName = file.name.replace(/\.[^/.]+$/, "") || "photo";
-              const compressed = new File([blob], baseName + ".jpg", {
-                type: "image/jpeg",
-                lastModified: Date.now(),
-              });
-              resolve(compressed.size < file.size || file.type === "image/heic" ? compressed : file);
-            },
-            "image/jpeg",
-            quality
-          );
-        } catch (e) {
-          URL.revokeObjectURL(url);
-          resolve(file);
-        }
-      };
-
-      img.onerror = function () {
-        URL.revokeObjectURL(url);
-        resolve(file);
-      };
-
-      img.src = url;
+      if (!file || !file.type || !file.type.startsWith("image/")) return resolve(file);
+      if (file.size < 500 * 1024 && /image\/(jpeg|png|webp)/.test(file.type)) return resolve(file);
+      var maxDim = is360 ? 2800 : 1400, quality = is360 ? 0.82 : 0.78, done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(file); } }, 6000);
+      function finish(r) { if (!done) { done = true; clearTimeout(timer); resolve(r); } }
+      if (typeof createImageBitmap === "function") {
+        createImageBitmap(file, { resizeWidth: maxDim, resizeQuality: "medium" }).then(function (bmp) {
+          var c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+          c.getContext("2d").drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
+          c.toBlob(function (blob) {
+            if (!blob) return finish(file);
+            var base = (file.name || "camera").replace(/\.[^/.]+$/, "");
+            var out = new File([blob], base + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
+            finish(out.size < file.size || file.type === "image/heic" ? out : file);
+          }, "image/jpeg", quality);
+        }).catch(function () { finish(file); });
+      } else finish(file);
     });
   }
-
-  document.querySelectorAll('input[type="file"]').forEach(function (input) {
-    input.addEventListener(
-      "change",
-      async function (e) {
-        if (input.dataset.vjuProcessed === "1") {
-          input.dataset.vjuProcessed = "0";
-          return;
-        }
-        const files = Array.from(input.files || []);
-        if (!files.length) return;
-
-        const hasImage = files.some(function (f) {
-          return f.type && f.type.startsWith("image/");
-        });
-        if (!hasImage) return;
-
-        e.stopImmediatePropagation();
-
-        let badge = input.parentElement.querySelector(".vju-upload-status");
-        if (!badge) {
-          badge = document.createElement("div");
-          badge.className = "vju-upload-status small mt-1 fw-medium text-primary";
-          input.insertAdjacentElement("afterend", badge);
-        }
-        badge.textContent = "\u0110ang t\u1ed1i \u01b0u \u1ea3nh t\u1eeb \u0111i\u1ec7n tho\u1ea1i...";
-
-        activeCompressions++;
-        setFormsBusy(true);
-
-        try {
-          const hint = ((input.name || "") + " " + (input.id || "")).toLowerCase();
-          const is360 = hint.includes("360") || hint.includes("pano");
-          const processedFiles = await Promise.all(
-            files.map(function (f) {
-              return compressImageFile(f, is360);
-            })
-          );
-
-          const dt = new DataTransfer();
-          processedFiles.forEach(function (f) {
-            dt.items.add(f);
-          });
-          input.files = dt.files;
-
-          const totalKB = Math.round(
-            processedFiles.reduce(function (acc, f) {
-              return acc + f.size;
-            }, 0) / 1024
-          );
-          badge.className = "vju-upload-status small mt-1 fw-medium text-success";
-          badge.textContent =
-            "\u0110\u00e3 t\u1ed1i \u01b0u xong " +
-            processedFiles.length +
-            " \u1ea3nh (" +
-            totalKB +
-            " KB - s\u1eb5n s\u00e0ng \u0111\u0103ng t\u1ea3i)";
-        } catch (err) {
-          badge.textContent = "";
-        } finally {
-          activeCompressions--;
-          if (activeCompressions <= 0) {
-            activeCompressions = 0;
-            setFormsBusy(false);
-          }
-          input.dataset.vjuProcessed = "1";
-          input.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-      },
-      true
-    );
-  });
-
-  document.querySelectorAll("form").forEach(function (form) {
-    form.addEventListener("submit", function () {
-      if (form.querySelector('input[type="file"]')) {
-        const btn = form.querySelector('button[type="submit"], input[type="submit"]');
-        if (btn && !btn.disabled) {
-          setTimeout(function () {
-            btn.disabled = true;
-            if (btn.tagName === "BUTTON") {
-              btn.innerHTML =
-                '<span class="spinner-border spinner-border-sm me-1"></span>\u0110ang t\u1ea3i l\u00ean...';
-            }
-          }, 50);
-        }
+  document.querySelectorAll('input[type="file"]:not([data-no-global])').forEach(function (input) {
+    input.addEventListener("change", async function () {
+      var files = Array.from(input.files || []);
+      if (!files.length) return;
+      var badge = input.parentElement.querySelector(".vju-upload-status");
+      if (!badge) { badge = document.createElement("div"); badge.className = "vju-upload-status small mt-1 fw-medium"; input.insertAdjacentElement("afterend", badge); }
+      var totalMB = (files.reduce(function (s, f) { return s + f.size; }, 0) / (1024 * 1024)).toFixed(1);
+      badge.className = "vju-upload-status small mt-1 fw-medium text-primary";
+      badge.textContent = "Đang xử lý " + files.length + " ảnh (" + totalMB + " MB)...";
+      if (!supportsFileReplace) {
+        badge.className = "vju-upload-status small mt-1 fw-medium text-success";
+        badge.textContent = "Đã chọn " + files.length + " ảnh (" + totalMB + " MB) - sẵn sàng tải lên";
+        return;
       }
+      activeJobs++; lockSubmit(true);
+      try {
+        var hint = ((input.name || "") + " " + (input.id || "")).toLowerCase();
+        var is360 = hint.indexOf("360") !== -1 || hint.indexOf("pano") !== -1;
+        var outFiles = await Promise.all(files.map(function (f) { return resizeFast(f, is360); }));
+        var dt = new DataTransfer(); outFiles.forEach(function (f) { dt.items.add(f); }); input.files = dt.files;
+        var finalKB = Math.round(outFiles.reduce(function (s, f) { return s + f.size; }, 0) / 1024);
+        badge.className = "vju-upload-status small mt-1 fw-medium text-success";
+        badge.textContent = "Đã nén gọn " + outFiles.length + " ảnh (" + finalKB + " KB) - sẵn sàng đăng tin";
+      } catch (e) {
+        badge.className = "vju-upload-status small mt-1 fw-medium text-success";
+        badge.textContent = "Đã chọn " + files.length + " ảnh - sẵn sàng tải lên";
+      } finally { activeJobs = Math.max(0, activeJobs - 1); if (activeJobs === 0) lockSubmit(false); }
     });
   });
 });

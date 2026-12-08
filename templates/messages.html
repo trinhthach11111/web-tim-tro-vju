@@ -66,7 +66,7 @@
               <div class="d-flex flex-column mb-2 {{ 'align-items-end' if is_me else 'align-items-start' }}">
                 <div class="px-3 py-2 rounded-3 shadow-sm {{ 'bg-primary text-white' if is_me else 'bg-white text-dark border' }}"
                      style="max-width: 75%;">
-                  <div>{{ m.content }}</div>
+                  {% if m.image_url %}<img src="{{ url_for('static', filename='uploads/chat/' + m.image_url) }}" class="img-fluid rounded-2 mb-1 d-block" style="max-height:220px;cursor:zoom-in;" onclick="openChatImg(this.src)">{% endif %}{% if m.content %}<div style="white-space:pre-wrap;word-break:break-word;">{{ m.content }}</div>{% endif %}
                   <div class="text-end mt-1" style="font-size: 0.7rem; opacity: 0.75;">
                     {{ m.created_at.strftime('%H:%M %d/%m') if m.created_at else '' }}
                   </div>
@@ -84,66 +84,85 @@
             {% endfor %}
           </div>
 
-          <form id="chatForm" class="p-3 border-top bg-white d-flex gap-2">
-            <input type="text" id="msgInput" class="form-control" placeholder="Nhập tin nhắn hỏi thăm phòng trọ, hẹn lịch xem phòng..." autocomplete="off" required>
-            <button type="submit" class="btn btn-primary px-4">Gửi</button>
+          <div id="chatPrevBar" class="px-3 py-2 border-top bg-light d-none align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+              <img id="chatPrevImg" src="" class="rounded border" style="height:50px;width:50px;object-fit:cover;">
+              <small id="chatPrevMeta" class="text-muted"></small>
+            </div>
+            <button type="button" id="btnDelPrev" class="btn btn-sm btn-outline-danger">Hủy ảnh</button>
+          </div>
+          <form id="chatForm" class="p-2 p-sm-3 border-top bg-white d-flex align-items-center gap-2">
+            <input type="file" id="chatCam" accept="image/*" capture="environment" data-no-global="1" class="d-none">
+            <input type="file" id="chatGal" accept="image/*" data-no-global="1" class="d-none">
+            <button type="button" id="btnCam" class="btn btn-outline-secondary px-2 px-sm-3" title="Chụp ảnh"><i class="bi bi-camera-fill"></i></button>
+            <button type="button" id="btnGal" class="btn btn-outline-secondary px-2 px-sm-3" title="Chọn ảnh"><i class="bi bi-image"></i></button>
+            <input type="text" id="msgInput" class="form-control" placeholder="Nhập tin nhắn hoặc chú thích ảnh..." autocomplete="off">
+            <button type="submit" id="btnSend" class="btn btn-primary px-3 px-sm-4 flex-shrink-0">Gửi</button>
           </form>
+          <div id="chatModal" class="d-none position-fixed top-0 start-0 w-100 h-100 align-items-center justify-content-center" style="background:rgba(15,23,42,.88);z-index:1080;" onclick="this.classList.replace('d-flex','d-none')">
+            <img id="chatModalImg" src="" class="rounded shadow-lg" style="max-width:92vw;max-height:88vh;object-fit:contain;">
+          </div>
 
           <script>
-            const convId = {{ active_conv.id }};
-            const currentUserId = {{ current_user_id }};
-            const chatBox = document.getElementById("chatBox");
-            chatBox.scrollTop = chatBox.scrollHeight;
-
-            function escapeHtml(text) {
-              const div = document.createElement("div");
-              div.textContent = text;
-              return div.innerHTML;
-            }
-
-            async function loadMessages() {
-              try {
-                const res = await fetch(`/api/messages/${convId}`);
-                if (!res.ok) return;
-                const data = await res.json();
-                const isAtBottom = chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 60;
-                chatBox.innerHTML = data.messages.map(m => {
-                  const isMe = (m.sender_id === currentUserId);
-                  const statusHtml = isMe
-                    ? (m.is_read
-                        ? `<small class="mt-1 px-1 text-primary fw-semibold" style="font-size: 0.72rem;"><i class="bi bi-check2-all"></i> Đã xem</small>`
-                        : `<small class="mt-1 px-1 text-muted" style="font-size: 0.72rem;"><i class="bi bi-check2"></i> Đã gửi</small>`)
-                    : "";
-                  return `
-                    <div class="d-flex flex-column mb-2 ${isMe ? 'align-items-end' : 'align-items-start'}">
-                      <div class="px-3 py-2 rounded-3 shadow-sm ${isMe ? 'bg-primary text-white' : 'bg-white text-dark border'}" style="max-width: 75%;">
-                        <div>${escapeHtml(m.content)}</div>
-                        <div class="text-end mt-1" style="font-size: 0.7rem; opacity: 0.75;">${m.time_str || ''}</div>
-                      </div>
-                      ${statusHtml}
-                    </div>`;
-                }).join("");
-                if (isAtBottom) chatBox.scrollTop = chatBox.scrollHeight;
-              } catch (e) {}
-            }
-
-            document.getElementById("chatForm").addEventListener("submit", async (e) => {
-              e.preventDefault();
-              const input = document.getElementById("msgInput");
-              const content = input.value.trim();
-              if (!content) return;
-              input.value = "";
-              await fetch("/api/send-message", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ conversation_id: convId, content })
-              });
-              await loadMessages();
-              chatBox.scrollTop = chatBox.scrollHeight;
-            });
-
-            setInterval(loadMessages, 2500);
-          </script>
+const convId = {{ active_conv.id }}, currentUserId = {{ current_user_id }}, chatBox = document.getElementById("chatBox");
+chatBox.scrollTop = chatBox.scrollHeight;
+let pickedImg = null, lastSig = "";
+function openChatImg(src) { document.getElementById("chatModalImg").src = src; document.getElementById("chatModal").classList.replace("d-none", "d-flex"); }
+function esc(t) { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+function shrinkImg(file) {
+  return new Promise(res => {
+    if (!file || !file.type.startsWith("image/") || file.size < 400*1024) return res(file);
+    let ok = false; const done = r => { if (!ok) { ok = true; res(r); } }; setTimeout(() => done(file), 5000);
+    if (typeof createImageBitmap === "function") {
+      createImageBitmap(file, { resizeWidth: 1280, resizeQuality: "medium" }).then(b => {
+        const c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
+        c.getContext("2d").drawImage(b, 0, 0); if (b.close) b.close();
+        c.toBlob(bl => done(bl ? new File([bl], "chat.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.78);
+      }).catch(() => done(file));
+    } else done(file);
+  });
+}
+async function onPick(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  const bar = document.getElementById("chatPrevBar"), meta = document.getElementById("chatPrevMeta");
+  bar.classList.replace("d-none", "d-flex"); meta.textContent = "Đang tối ưu ảnh...";
+  pickedImg = await shrinkImg(f);
+  document.getElementById("chatPrevImg").src = URL.createObjectURL(pickedImg);
+  meta.textContent = Math.round(pickedImg.size / 1024) + " KB"; inp.value = "";
+}
+document.getElementById("btnCam").onclick = () => document.getElementById("chatCam").click();
+document.getElementById("btnGal").onclick = () => document.getElementById("chatGal").click();
+document.getElementById("chatCam").onchange = e => onPick(e.target);
+document.getElementById("chatGal").onchange = e => onPick(e.target);
+document.getElementById("btnDelPrev").onclick = () => { pickedImg = null; document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none"); };
+async function loadMessages(force = false) {
+  try {
+    const res = await fetch(`/api/messages/${convId}`); if (!res.ok) return;
+    const data = await res.json(), sig = JSON.stringify(data.messages);
+    if (sig === lastSig && !force) return; lastSig = sig;
+    const atBot = force || (chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 80);
+    chatBox.innerHTML = data.messages.map(m => {
+      const me = m.sender_id === currentUserId, img = (m.image_url || "").replace(/[^a-zA-Z0-9._-]/g, "");
+      const imgH = img ? `<img src="/static/uploads/chat/${img}" class="img-fluid rounded-2 mb-1 d-block" style="max-height:220px;cursor:zoom-in;" onclick="openChatImg(this.src)">` : "";
+      const txtH = m.content ? `<div style="white-space:pre-wrap;word-break:break-word;">${esc(m.content)}</div>` : "";
+      const st = me ? (m.is_read ? `<small class="mt-1 px-1 text-primary fw-semibold" style="font-size:.72rem"><i class="bi bi-check2-all"></i> Đã xem</small>` : `<small class="mt-1 px-1 text-muted" style="font-size:.72rem"><i class="bi bi-check2"></i> Đã gửi</small>`) : "";
+      return `<div class="d-flex flex-column mb-2 ${me?'align-items-end':'align-items-start'}"><div class="px-3 py-2 rounded-3 shadow-sm ${me?'bg-primary text-white':'bg-white text-dark border'}" style="max-width:75%">${imgH}${txtH}<div class="text-end mt-1" style="font-size:.7rem;opacity:.75">${m.time_str||''}</div></div>${st}</div>`;
+    }).join("");
+    if (atBot) chatBox.scrollTop = chatBox.scrollHeight;
+  } catch (e) {}
+}
+document.getElementById("chatForm").onsubmit = async e => {
+  e.preventDefault();
+  const inp = document.getElementById("msgInput"), btn = document.getElementById("btnSend"), txt = inp.value.trim();
+  if (!txt && !pickedImg) return;
+  btn.disabled = true;
+  const fd = new FormData(); fd.append("conversation_id", convId); fd.append("content", txt);
+  if (pickedImg) fd.append("image", pickedImg);
+  inp.value = ""; pickedImg = null; document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none");
+  try { await fetch("/api/send-message", { method: "POST", body: fd }); await loadMessages(true); } finally { btn.disabled = false; }
+};
+setInterval(() => loadMessages(false), 2500);
+</script>
         {% else %}
           <div class="d-flex align-items-center justify-content-center h-100 text-muted p-5">
             Chọn một cuộc trò chuyện bên trái để bắt đầu nhắn tin.
