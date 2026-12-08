@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
@@ -19,10 +19,17 @@
                     <li class="nav-item"><a class="nav-link" href="/">Danh sách phòng</a></li>
                     <li class="nav-item"><a class="nav-link" href="/add-room"><i class="bi bi-plus-circle me-1"></i>Đăng tin phòng trọ</a></li>
                 </ul>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-lg-0">
                     {% if session.get('user_id') %}
-                        <span class="text-white me-2"><i class="bi bi-person-circle me-1"></i>{{ session.get('username') }}</span>
-                        <a href="/logout" class="btn btn-outline-light btn-sm">Đăng xuất</a>
+                        <a href="{{ url_for('features.messages') }}" class="btn btn-outline-light btn-sm">
+                            <i class="bi bi-chat-dots-fill me-1"></i>Tin nhắn
+                            <span id="navUnreadBadge" class="badge bg-danger rounded-pill ms-1 {{ '' if unread_msg_count > 0 else 'd-none' }}">{{ unread_msg_count }}</span>
+                        </a>
+                        <a href="{{ url_for('features.profile') }}" class="btn btn-outline-light btn-sm">
+                            <i class="bi bi-person-vcard me-1"></i>Hồ sơ
+                        </a>
+                        <span class="text-white mx-1"><i class="bi bi-person-circle me-1"></i>{{ session.get('username') }}</span>
+                        <a href="/logout" class="btn btn-outline-warning btn-sm">Đăng xuất</a>
                     {% else %}
                         <a href="/login" class="btn btn-outline-light btn-sm">Đăng nhập</a>
                         <a href="/register" class="btn btn-warning btn-sm fw-semibold">Đăng ký</a>
@@ -52,5 +59,25 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    {% if session.get('user_id') %}
+    <script>
+        async function refreshUnreadBadge() {
+            try {
+                const res = await fetch("/api/unread-count");
+                if (!res.ok) return;
+                const data = await res.json();
+                const badge = document.getElementById("navUnreadBadge");
+                if (!badge) return;
+                if (data.count > 0) {
+                    badge.textContent = data.count;
+                    badge.classList.remove("d-none");
+                } else {
+                    badge.classList.add("d-none");
+                }
+            } catch (e) {}
+        }
+        setInterval(refreshUnreadBadge, 3500);
+    </script>
+    {% endif %}
 </body>
 </html>

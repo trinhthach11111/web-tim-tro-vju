@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 static/uploads/*
 !static/uploads/.gitkeep
+
+private_uploads/

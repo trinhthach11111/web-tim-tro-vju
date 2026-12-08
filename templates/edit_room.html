@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Chỉnh sửa thông tin phòng{% endblock %}
 
 {% block content %}
@@ -114,7 +114,7 @@
     const initLon = parseFloat(lonInput.value) || 105.7634;
 
     const map = L.map('picker-map').setView([initLat, initLon], 17);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
         attribution: '&copy; OpenStreetMap'
     }).addTo(map);
 

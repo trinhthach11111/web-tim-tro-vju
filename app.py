@@ -12,6 +12,8 @@ from db import get_db_connection
 load_dotenv()
 
 app = Flask(__name__)
+from features import features_bp
+app.register_blueprint(features_bp)
 app.secret_key = os.getenv('SECRET_KEY', 'dev_key')
 
 UPLOAD_FOLDER = os.path.join('static', 'uploads')
@@ -80,49 +82,76 @@ def save_uploaded_file(file_obj):
     return None
 
 def get_coordinates(address, district):
-    headers = {'User-Agent': 'TroSinhVienVJU_StudentProject/1.0'}
-    hanoi_viewbox = '105.28,21.39,106.02,20.56'
+    # 1. Nếu người dùng dán thẳng tọa độ (VD: 20.9468, 105.7562) hoặc link Google Maps
+    coord_match = re.search(r'@?(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{2,3}\.\d{4,})', address)
+    if coord_match:
+        lat, lon = float(coord_match.group(1)), float(coord_match.group(2))
+        if 20.55 <= lat <= 21.40 and 105.28 <= lon <= 106.05:
+            return lat, lon, True
 
-    # Bóc tách dần Số nhà -> Ngách -> Ngõ để tìm ra đầu ngõ hoặc tên đường/phố/thôn/xã gần nhất
-    no_house = re.sub(r'(?i)\b(số|sn|nhà)\s*[0-9a-zA-Z/-]+[,\s]*', '', address).strip()
+    # Lấy tọa độ tâm Quận/Huyện để khóa vùng tìm kiếm
+    d_lat, d_lon = AREA_COORDS.get(district, (21.0315, 105.7689))
+    max_deg = 0.14 if district in HANOI_AREAS.get('Khu vực Nội thành', {}) else 0.28
+
+    def is_near_district(lat, lon):
+        if not (20.55 <= lat <= 21.40 and 105.28 <= lon <= 106.05):
+            return False
+        dist_deg = ((lat - d_lat) ** 2 + (lon - d_lon) ** 2) ** 0.5
+        return dist_deg <= max_deg
+
+    # Bóc tách số nhà, ngách, ngõ để lấy tên phố/đường chuẩn
+    no_house = re.sub(r'(?i)^\s*(?:số|sn|nhà)?\s*[0-9]+[a-zA-Z0-9/-]*[,\s]+', '', address).strip()
     no_ngach = re.sub(r'(?i)\bngách\s*[0-9a-zA-Z/-]+[,\s]*', '', no_house).strip()
     no_ngo = re.sub(r'(?i)\bngõ\s*[0-9a-zA-Z/-]+[,\s]*', '', no_ngach).strip()
 
-    raw_queries = [
-        f"{address}, {district}, Hà Nội",
-        f"{no_house}, {district}, Hà Nội",
-        f"{no_ngach}, {district}, Hà Nội",
-        f"{no_ngo}, {district}, Hà Nội",
-        f"{no_ngo}, Hà Nội",
-    ]
-    queries = list(dict.fromkeys([q for q in raw_queries if not q.startswith(',')]))
+    street_variants = list(dict.fromkeys([
+        q for q in [address, no_house, no_ngach, no_ngo] if q
+    ]))
 
-    for q in queries:
+    # 2. Tìm qua Photon (dữ liệu đường/phố Việt Nam rất chi tiết, ưu tiên gần tâm quận)
+    for st in street_variants:
         try:
-            resp = requests.get(
-                "https://nominatim.openstreetmap.org/search",
+            p_resp = requests.get(
+                "https://photon.komoot.io/api/",
                 params={
-                    'q': q,
-                    'format': 'json',
-                    'limit': 1,
-                    'countrycodes': 'vn',
-                    'viewbox': hanoi_viewbox,
-                    'bounded': 1
+                    'q': f"{st}, {district}, Hà Nội",
+                    'lat': d_lat,
+                    'lon': d_lon,
+                    'limit': 5
                 },
-                headers=headers,
                 timeout=5
             )
-            data = resp.json()
-            if data:
-                lat = float(data[0]['lat'])
-                lon = float(data[0]['lon'])
-                if 20.55 <= lat <= 21.40 and 105.28 <= lon <= 106.05:
-                    return lat, lon, True
+            for feat in p_resp.json().get('features', []):
+                lon, lat = feat['geometry']['coordinates']
+                if is_near_district(float(lat), float(lon)):
+                    return float(lat), float(lon), True
         except Exception:
             pass
 
-    lat, lon = AREA_COORDS.get(district, (21.0315, 105.7689))
-    return lat, lon, False
+    # 3. Dự phòng bằng ArcGIS có khóa tâm Quận/Huyện
+    for st in street_variants:
+        try:
+            arc_resp = requests.get(
+                "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+                params={
+                    'SingleLine': f"{st}, {district}, Hà Nội, Vietnam",
+                    'location': f"{d_lon},{d_lat}",
+                    'countryCode': 'VNM',
+                    'maxLocations': 5,
+                    'f': 'json'
+                },
+                timeout=5
+            )
+            for cand in arc_resp.json().get('candidates', []):
+                if cand.get('score', 0) >= 75:
+                    loc = cand['location']
+                    lat, lon = float(loc['y']), float(loc['x'])
+                    if is_near_district(lat, lon):
+                        return lat, lon, True
+        except Exception:
+            pass
+
+    return d_lat, d_lon, False
 
 @app.route('/api/geocode')
 def api_geocode():

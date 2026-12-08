@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Đăng tin phòng trọ mới{% endblock %}
 
 {% block content %}
@@ -103,7 +103,7 @@
     const statusText = document.getElementById('locate_status');
 
     const map = L.map('picker-map').setView([21.0169, 105.7634], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
         attribution: '&copy; OpenStreetMap'
     }).addTo(map);
 

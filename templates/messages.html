@@ -1,0 +1,156 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="container py-4">
+  <div class="card shadow-sm border-0" style="min-height: 72vh;">
+    <div class="row g-0 h-100">
+      <!-- Cột trái: Danh sách người nhắn -->
+      <div class="col-md-4 border-end bg-light">
+        <div class="p-3 border-bottom bg-white fw-bold d-flex justify-content-between align-items-center">
+          <span>Hộp thư trao đổi thuê trọ</span>
+          <span class="badge bg-secondary">{{ conversations|length }} người</span>
+        </div>
+        <div class="list-group list-group-flush" style="max-height: 65vh; overflow-y: auto;">
+          {% if conversations %}
+            {% for c in conversations %}
+              {% set is_student = (c.student_id == current_user_id) %}
+              {% set partner_name = (c.landlord_fullname or c.landlord_name) if is_student else (c.student_fullname or c.student_name) %}
+              {% set partner_role = 'Chủ trọ' if is_student else 'Sinh viên' %}
+              <a href="{{ url_for('features.messages', conv_id=c.id) }}"
+                 class="list-group-item list-group-item-action py-3 {{ 'active' if active_conv and active_conv.id == c.id else '' }}">
+                <div class="d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold">{{ partner_name }} <small class="opacity-75">({{ partner_role }})</small></span>
+                  {% if c.unread_count > 0 %}
+                    <span class="badge bg-danger rounded-pill">Mới</span>
+                  {% endif %}
+                </div>
+                <div class="small text-truncate mt-1 opacity-75">Phòng: {{ c.room_title }}</div>
+                <div class="small text-truncate mt-1 fst-italic opacity-75">
+                  {{ c.last_message or 'Chưa có tin nhắn nào...' }}
+                </div>
+              </a>
+            {% endfor %}
+          {% else %}
+            <div class="p-4 text-center text-muted small">
+              Chưa có cuộc trò chuyện nào.<br>Hãy mở một phòng trọ và bấm <b>"Nhắn tin trực tiếp với chủ trọ"</b> để bắt đầu.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Cột phải: Khung nội dung chat -->
+      <div class="col-md-8 d-flex flex-column">
+        {% if active_conv %}
+          {% set is_student = (active_conv.student_id == current_user_id) %}
+          {% set partner_name = (active_conv.landlord_fullname or active_conv.landlord_name) if is_student else (active_conv.student_fullname or active_conv.student_name) %}
+          {% set partner_phone = active_conv.landlord_phone if is_student else active_conv.student_phone %}
+
+          <div class="p-3 border-bottom bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-bold">{{ partner_name }}
+                {% if partner_phone %}
+                  <span class="badge bg-light text-dark border ms-1">SĐT: {{ partner_phone }}</span>
+                {% endif %}
+              </div>
+              <div class="small text-muted">
+                Đang trao đổi về:
+                <a href="{{ url_for('room_detail', room_id=active_conv.room_id) }}" class="text-decoration-none">
+                  {{ active_conv.room_title }}
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div id="chatBox" class="p-3 flex-grow-1" style="height: 48vh; overflow-y: auto; background: #f8f9fa;">
+            {% for m in chat_messages %}
+              {% set is_me = (m.sender_id == current_user_id) %}
+              <div class="d-flex flex-column mb-2 {{ 'align-items-end' if is_me else 'align-items-start' }}">
+                <div class="px-3 py-2 rounded-3 shadow-sm {{ 'bg-primary text-white' if is_me else 'bg-white text-dark border' }}"
+                     style="max-width: 75%;">
+                  <div>{{ m.content }}</div>
+                  <div class="text-end mt-1" style="font-size: 0.7rem; opacity: 0.75;">
+                    {{ m.created_at.strftime('%H:%M %d/%m') if m.created_at else '' }}
+                  </div>
+                </div>
+                {% if is_me %}
+                  <small class="mt-1 px-1 {{ 'text-primary fw-semibold' if m.is_read else 'text-muted' }}" style="font-size: 0.72rem;">
+                    {% if m.is_read %}
+                      <i class="bi bi-check2-all"></i> Đã xem
+                    {% else %}
+                      <i class="bi bi-check2"></i> Đã gửi
+                    {% endif %}
+                  </small>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+
+          <form id="chatForm" class="p-3 border-top bg-white d-flex gap-2">
+            <input type="text" id="msgInput" class="form-control" placeholder="Nhập tin nhắn hỏi thăm phòng trọ, hẹn lịch xem phòng..." autocomplete="off" required>
+            <button type="submit" class="btn btn-primary px-4">Gửi</button>
+          </form>
+
+          <script>
+            const convId = {{ active_conv.id }};
+            const currentUserId = {{ current_user_id }};
+            const chatBox = document.getElementById("chatBox");
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            function escapeHtml(text) {
+              const div = document.createElement("div");
+              div.textContent = text;
+              return div.innerHTML;
+            }
+
+            async function loadMessages() {
+              try {
+                const res = await fetch(`/api/messages/${convId}`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const isAtBottom = chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 60;
+                chatBox.innerHTML = data.messages.map(m => {
+                  const isMe = (m.sender_id === currentUserId);
+                  const statusHtml = isMe
+                    ? (m.is_read
+                        ? `<small class="mt-1 px-1 text-primary fw-semibold" style="font-size: 0.72rem;"><i class="bi bi-check2-all"></i> Đã xem</small>`
+                        : `<small class="mt-1 px-1 text-muted" style="font-size: 0.72rem;"><i class="bi bi-check2"></i> Đã gửi</small>`)
+                    : "";
+                  return `
+                    <div class="d-flex flex-column mb-2 ${isMe ? 'align-items-end' : 'align-items-start'}">
+                      <div class="px-3 py-2 rounded-3 shadow-sm ${isMe ? 'bg-primary text-white' : 'bg-white text-dark border'}" style="max-width: 75%;">
+                        <div>${escapeHtml(m.content)}</div>
+                        <div class="text-end mt-1" style="font-size: 0.7rem; opacity: 0.75;">${m.time_str || ''}</div>
+                      </div>
+                      ${statusHtml}
+                    </div>`;
+                }).join("");
+                if (isAtBottom) chatBox.scrollTop = chatBox.scrollHeight;
+              } catch (e) {}
+            }
+
+            document.getElementById("chatForm").addEventListener("submit", async (e) => {
+              e.preventDefault();
+              const input = document.getElementById("msgInput");
+              const content = input.value.trim();
+              if (!content) return;
+              input.value = "";
+              await fetch("/api/send-message", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ conversation_id: convId, content })
+              });
+              await loadMessages();
+              chatBox.scrollTop = chatBox.scrollHeight;
+            });
+
+            setInterval(loadMessages, 2500);
+          </script>
+        {% else %}
+          <div class="d-flex align-items-center justify-content-center h-100 text-muted p-5">
+            Chọn một cuộc trò chuyện bên trái để bắt đầu nhắn tin.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

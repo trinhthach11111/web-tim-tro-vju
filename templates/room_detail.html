@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ room.title }} - Chi tiết phòng trọ{% endblock %}
 
 {% block content %}
@@ -208,6 +208,17 @@
                         <small class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Đã xác thực tài khoản</small>
                     </div>
                 </div>
+
+                {% if session.get('user_id') != room.owner_id %}
+                <a href="{{ url_for('features.start_chat', room_id=room.id) }}" class="btn btn-success w-100 fw-semibold mb-2">
+                    <i class="bi bi-chat-dots-fill me-1"></i>Nhắn tin trực tiếp với chủ trọ
+                </a>
+                {% else %}
+                <a href="{{ url_for('features.messages') }}" class="btn btn-outline-success w-100 fw-semibold mb-2">
+                    <i class="bi bi-chat-dots-fill me-1"></i>Hộp thư khách hỏi thuê
+                </a>
+                {% endif %}
+
                 <a href="https://www.google.com/maps?q={{ room.latitude }},{{ room.longitude }}" target="_blank" class="btn btn-outline-primary w-100 fw-semibold">
                     <i class="bi bi-sign-turn-right me-1"></i>Chỉ đường trên Google Maps
                 </a>
@@ -233,7 +244,7 @@
     const lng = parseFloat("{{ room.longitude }}");
     const map = L.map('room-map').setView([lat, lng], 16);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
