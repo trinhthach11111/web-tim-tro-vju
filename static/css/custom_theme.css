@@ -1,0 +1,125 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+
+:root {
+    --vju-navy: #0f172a;
+    --vju-blue: #1d4ed8;
+    --vju-sky: #0ea5e9;
+    --vju-sakura: #f472b6;
+    --vju-gold: #f59e0b;
+}
+
+body.vju-theme {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    color: #1e293b;
+    background-color: #eef4ff !important;
+    background-image:
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.16) 0px, transparent 52%),
+        radial-gradient(at 100% 5%, rgba(244, 114, 182, 0.13) 0px, transparent 48%),
+        radial-gradient(at 92% 92%, rgba(14, 165, 233, 0.15) 0px, transparent 50%),
+        radial-gradient(at 8% 90%, rgba(251, 191, 36, 0.11) 0px, transparent 48%),
+        radial-gradient(rgba(30, 64, 175, 0.08) 1px, transparent 1px) !important;
+    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 24px 24px !important;
+    background-attachment: fixed !important;
+    position: relative;
+    overflow-x: hidden;
+}
+
+/* Qu?ng s?ng trang tr? nh? ? 2 g?c m?n h?nh */
+body.vju-theme::before,
+body.vju-theme::after {
+    content: "";
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    z-index: -1;
+    pointer-events: none;
+}
+
+body.vju-theme::before {
+    width: 420px;
+    height: 420px;
+    top: -120px;
+    left: -100px;
+    background: rgba(59, 130, 246, 0.18);
+}
+
+body.vju-theme::after {
+    width: 380px;
+    height: 380px;
+    bottom: -100px;
+    right: -80px;
+    background: rgba(244, 114, 182, 0.14);
+}
+
+/* Thanh ?i?u h??ng Gradient sang tr?ng */
+.navbar.bg-primary {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.25) !important;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.navbar-brand {
+    letter-spacing: -0.02em;
+    font-size: 1.25rem;
+}
+
+/* Th? Card hi?u ?ng k?nh m? */
+.card {
+    background: rgba(255, 255, 255, 0.88) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.9) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04) !important;
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+/* Hi?u ?ng n?i nh? khi di chu?t v?o th? ph?ng tr? ? trang danh s?ch */
+.row > [class*="col-"] > .card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 18px 36px -10px rgba(29, 78, 216, 0.16) !important;
+}
+
+.card-img-top {
+    border-top-left-radius: 15px !important;
+    border-top-right-radius: 15px !important;
+}
+
+/* N?t b?m & ? nh?p li?u tinh g?n */
+.btn {
+    border-radius: 10px;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    border: none;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+.btn-primary:hover {
+    background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.36);
+}
+
+.form-control, .form-select {
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background-color: rgba(255, 255, 255, 0.95);
+    padding: 0.55rem 0.85rem;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
+}
+
+/* Footer ??ng b? */
+footer.bg-dark {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+    border-top: 2px solid rgba(59, 130, 246, 0.4);
+}
