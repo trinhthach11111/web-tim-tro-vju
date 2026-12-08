@@ -2,6 +2,66 @@
 {% block title %}Trang chủ - Tìm Phòng Trọ{% endblock %}
 
 {% block content %}
+<section class="vju-hero">
+    <div class="row align-items-center g-4 position-relative" style="z-index: 1;">
+        <div class="col-lg-7">
+            <div class="vju-hero-badge">
+                <i class="bi bi-stars text-warning"></i>
+                <span>C?ng th?ng tin nh? tr? sinh vi?n ?H Vi?t Nh?t (VJU)</span>
+            </div>
+            <h1 class="vju-hero-title">T?m ph?ng tr? ?ng ? quanh VJU ? Nhanh ch?ng &amp; Minh b?ch</h1>
+            <p class="vju-hero-sub">
+                Kh?m ph? kh?ng gian ph?ng qua g?c nh?n 360?, ??nh v? ch?nh x?c kho?ng c?ch t?i tr??ng v? trao ??i tr?c ti?p v?i ch? tr? ?? x?c th?c.
+            </p>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small text-info fw-semibold me-1">G?i ? nhanh:</span>
+                <button type="button" class="vju-quick-chip" onclick="vjuQuickSearch('M? ??nh')">?? M? ??nh</button>
+                <button type="button" class="vju-quick-chip" onclick="vjuQuickSearch('Ph? ??')">?? Ph? ??</button>
+                <button type="button" class="vju-quick-chip" onclick="vjuQuickSearch('Nh?n M?')">?? Nh?n M?</button>
+                <button type="button" class="vju-quick-chip" onclick="vjuQuickSearch('H?a L?c')">?? H?a L?c</button>
+                <button type="button" class="vju-quick-chip" onclick="vjuQuickSearch('')">?? T?t c? ph?ng</button>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="d-flex flex-column gap-2">
+                <div class="vju-feature-pill">
+                    <div class="vju-feature-icon"><i class="bi bi-badge-vr-fill"></i></div>
+                    <div>
+                        <div class="fw-semibold text-white">Tr?i nghi?m xem ph?ng 360?</div>
+                        <div class="small text-light opacity-75">Quan s?t to?n c?nh th?c t? tr??c khi ??n xem</div>
+                    </div>
+                </div>
+                <div class="vju-feature-pill">
+                    <div class="vju-feature-icon" style="background: rgba(52, 211, 153, 0.22); color: #6ee7b7;"><i class="bi bi-shield-check"></i></div>
+                    <div>
+                        <div class="fw-semibold text-white">X?c th?c ch? tr? &amp; sinh vi?n</div>
+                        <div class="small text-light opacity-75">H? s? ??i chi?u CCCD r? r?ng, h?n ch? trung gian</div>
+                    </div>
+                </div>
+                <div class="vju-feature-pill">
+                    <div class="vju-feature-icon" style="background: rgba(251, 191, 36, 0.22); color: #fcd34d;"><i class="bi bi-chat-dots-fill"></i></div>
+                    <div>
+                        <div class="fw-semibold text-white">Nh?n tin tr?c ti?p t?c th?</div>
+                        <div class="small text-light opacity-75">H?i gi? ?i?n n??c, ??t l?ch xem ph?ng ngay tr?n web</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+function vjuQuickSearch(keyword) {
+    const form = document.querySelector('form');
+    if (!form) return;
+    const textInput = form.querySelector('input[type="text"], input[type="search"]');
+    if (textInput) {
+        textInput.value = keyword;
+    }
+    form.submit();
+}
+</script>
+
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-4">
         <h4 class="fw-bold mb-3 text-primary"><i class="bi bi-search me-2"></i>Tìm phòng trọ phù hợp với bạn</h4>
