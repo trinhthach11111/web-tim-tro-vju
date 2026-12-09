@@ -18,6 +18,7 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="/">Danh sách phòng</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('features.room_requests') }}"><i class="bi bi-megaphone me-1"></i>Góc tìm trọ</a></li>
                     <li class="nav-item"><a class="nav-link" href="/add-room"><i class="bi bi-plus-circle me-1"></i>Đăng tin phòng trọ</a></li>
                 </ul>
                 <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-lg-0">
@@ -26,6 +27,11 @@
                             <i class="bi bi-chat-dots-fill me-1"></i>Tin nhắn
                             <span id="navUnreadBadge" class="badge bg-danger rounded-pill ms-1 {{ '' if unread_msg_count > 0 else 'd-none' }}">{{ unread_msg_count }}</span>
                         </a>
+                        {% if is_admin %}
+                        <a href="{{ url_for('features.admin_dashboard') }}" class="btn btn-danger btn-sm fw-semibold">
+                            <i class="bi bi-shield-lock-fill me-1"></i>Quản trị{% if pending_report_count > 0 %}<span class="badge bg-warning text-dark ms-1">{{ pending_report_count }}</span>{% endif %}
+                        </a>
+                        {% endif %}
                         <a href="{{ url_for('features.profile') }}" class="btn btn-outline-light btn-sm">
                             <i class="bi bi-person-vcard me-1"></i>Hồ sơ
                         </a>
@@ -62,24 +68,49 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     {% if session.get('user_id') %}
     <script>
+        const basePageTitle = document.title;
+        let lastUnreadCount = null;
+        function playGentleChime() {
+            try {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                if (!Ctx) return;
+                const ctx = new Ctx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(660, ctx.currentTime);
+                osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.06, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.36);
+            } catch (e) {}
+        }
         async function refreshUnreadBadge() {
             try {
-                const res = await fetch("/api/unread-count");
+                const res = await fetch("/api/unread-count", { cache: "no-store" });
                 if (!res.ok) return;
                 const data = await res.json();
                 const badge = document.getElementById("navUnreadBadge");
-                if (!badge) return;
-                if (data.count > 0) {
-                    badge.textContent = data.count;
-                    badge.classList.remove("d-none");
-                } else {
-                    badge.classList.add("d-none");
+                if (badge) {
+                    if (data.count > 0) {
+                        badge.textContent = data.count;
+                        badge.classList.remove("d-none");
+                    } else {
+                        badge.classList.add("d-none");
+                    }
                 }
+                document.title = data.count > 0 ? `(${data.count}) Tin nhắn mới - ${basePageTitle}` : basePageTitle;
+                if (lastUnreadCount !== null && data.count > lastUnreadCount) playGentleChime();
+                lastUnreadCount = data.count;
             } catch (e) {}
         }
+        refreshUnreadBadge();
         setInterval(refreshUnreadBadge, 3500);
     </script>
     {% endif %}
-    <script src="{{ url_for('static', filename='js/mobile_upload_fix.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='js/mobile_upload_fix.js?v=99') }}?v=1"></script>
 </body>
 </html>

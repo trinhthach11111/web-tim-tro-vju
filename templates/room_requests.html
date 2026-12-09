@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Góc tìm trọ sinh viên - TrọSinhViên VJU{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1 text-primary"><i class="bi bi-megaphone-fill me-2"></i>Góc tìm trọ & Tìm bạn ở ghép VJU</h3>
+    <p class="text-muted mb-0">Sinh viên đăng nhu cầu tìm phòng — Chủ trọ có phòng trống vào chào giá hoặc nhắn tin trực tiếp.</p>
+  </div>
+  {% if session.get('user_id') %}
+  <button class="btn btn-primary fw-semibold px-3" type="button" data-bs-toggle="collapse" data-bs-target="#newRequestBox">
+    <i class="bi bi-plus-circle-fill me-1"></i>Đăng tin tìm trọ
+  </button>
+  {% else %}
+  <a href="/login" class="btn btn-warning fw-semibold"><i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập để đăng tin</a>
+  {% endif %}
+</div>
+
+<!-- FORM DANG TIN TIM TRO -->
+{% if session.get('user_id') %}
+<div class="collapse mb-4" id="newRequestBox">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-primary text-white fw-bold">
+      <i class="bi bi-pencil-square me-1"></i>Đăng nhu cầu tìm phòng trọ của bạn
+    </div>
+    <div class="card-body p-4">
+      <form method="POST" action="{{ url_for('features.create_room_request') }}" class="row g-3">
+        <div class="col-md-8">
+          <label class="form-label fw-semibold">Tiêu đề tin tìm trọ <span class="text-danger">*</span></label>
+          <input type="text" name="title" class="form-control" required
+                 placeholder="VD: Nam sinh viên VJU cần tìm phòng khép kín khu Mỹ Đình / Phú Đô">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Khu vực muốn ở <span class="text-danger">*</span></label>
+          <select name="area_district" class="form-select" required>
+            <option value="">-- Chọn khu vực --</option>
+            {% for group_name, areas in hanoi_areas.items() %}
+              <optgroup label="{{ group_name }}">
+                {% for area_name in areas %}
+                  <option value="{{ area_name }}">{{ area_name }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Phân khúc mong muốn</label>
+          <select name="tier" class="form-select">
+            <option value="re">Phòng giá rẻ (Tiết kiệm)</option>
+            <option value="vua" selected>Phòng bình thường (Đủ ở)</option>
+            <option value="xin">Phòng xịn (Full nội thất)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Ngân sách tối đa (đ/tháng) <span class="text-danger">*</span></label>
+          <input type="number" name="max_budget" class="form-control" required placeholder="VD: 3000000">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Hình thức ở</label>
+          <select name="stay_type" class="form-select">
+            <option value="Ở riêng">Ở riêng (1 mình)</option>
+            <option value="Tìm bạn ở ghép">Tìm bạn ở ghép</option>
+            <option value="Ở nhóm 2-3 người">Ở nhóm 2-3 người</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Thời gian dự kiến ở</label>
+          <input type="text" name="move_in_date" class="form-control" placeholder="VD: Chuyển ngay / Đầu tháng sau">
+        </div>
+
+        <div class="col-12">
+          <label class="form-label fw-semibold">Yêu cầu chi tiết (tiện ích, giờ giấc, gửi xe...)</label>
+          <textarea name="description" class="form-control" rows="3"
+                    placeholder="VD: Cần phòng có điều hòa, nóng lạnh, không chung chủ, để được 1 xe máy, ưu tiên gần bến xe buýt đi Hòa Lạc..."></textarea>
+        </div>
+
+        <div class="col-12 text-end">
+          <button type="button" class="btn btn-outline-secondary me-2" data-bs-toggle="collapse" data-bs-target="#newRequestBox">Hủy</button>
+          <button type="submit" class="btn btn-primary fw-semibold px-4">Đăng tin ngay</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- BO LOC TIN TIM TRO -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('features.room_requests') }}" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Khu vực</label>
+        <select name="district" class="form-select form-select-sm">
+          <option value="">-- Tất cả khu vực --</option>
+          {% for group_name, areas in hanoi_areas.items() %}
+            <optgroup label="{{ group_name }}">
+              {% for area_name in areas %}
+                <option value="{{ area_name }}" {% if selected_district == area_name %}selected{% endif %}>{{ area_name }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Phân khúc</label>
+        <select name="tier" class="form-select form-select-sm">
+          <option value="">-- Tất cả --</option>
+          <option value="re" {% if selected_tier == 're' %}selected{% endif %}>Giá rẻ</option>
+          <option value="vua" {% if selected_tier == 'vua' %}selected{% endif %}>Bình thường</option>
+          <option value="xin" {% if selected_tier == 'xin' %}selected{% endif %}>Phòng xịn</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Hình thức ở</label>
+        <select name="stay_type" class="form-select form-select-sm">
+          <option value="">-- Tất cả --</option>
+          <option value="Ở riêng" {% if selected_stay == 'Ở riêng' %}selected{% endif %}>Ở riêng</option>
+          <option value="Tìm bạn ở ghép" {% if selected_stay == 'Tìm bạn ở ghép' %}selected{% endif %}>Tìm bạn ở ghép</option>
+          <option value="Ở nhóm 2-3 người" {% if selected_stay == 'Ở nhóm 2-3 người' %}selected{% endif %}>Ở nhóm 2-3 người</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Ngân sách dưới (VNĐ)</label>
+        <input type="number" name="max_budget" class="form-control form-control-sm" placeholder="VD: 3500000" value="{{ max_budget or '' }}">
+      </div>
+      <div class="col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold"><i class="bi bi-funnel me-1"></i>Lọc</button>
+        <a href="{{ url_for('features.room_requests') }}" class="btn btn-outline-secondary btn-sm">Xóa</a>
+      </div>
+      <div class="col-12 pt-1">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="only_open" value="1" id="chkOnlyOpen" {% if only_open == '1' %}checked{% endif %} onchange="this.form.submit()">
+          <label class="form-check-label small fw-semibold text-secondary" for="chkOnlyOpen">Chỉ hiển thị các bạn đang cần tìm phòng</label>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DANH SACH TIN TIM TRO -->
+<div class="d-flex flex-column gap-4">
+  {% for rq in requests %}
+  <div class="card border-0 shadow-sm" id="req-{{ rq.id }}">
+    <div class="card-body p-4">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+        <div>
+          <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+            {% if rq.status == 'open' %}
+              <span class="badge bg-success"><i class="bi bi-search me-1"></i>Đang tìm phòng</span>
+            {% else %}
+              <span class="badge bg-secondary"><i class="bi bi-check2-circle me-1"></i>Đã tìm được phòng</span>
+            {% endif %}
+
+            {% if rq.tier == 're' %}
+              <span class="badge bg-success bg-opacity-10 text-success border border-success">Phòng giá rẻ</span>
+            {% elif rq.tier == 'vua' %}
+              <span class="badge bg-info bg-opacity-10 text-dark border border-info">Phòng bình thường</span>
+            {% else %}
+              <span class="badge bg-warning bg-opacity-25 text-dark border border-warning">Phòng xịn</span>
+            {% endif %}
+
+            <span class="badge bg-light text-dark border">{{ rq.stay_type }}</span>
+            <span class="badge bg-primary bg-opacity-10 text-primary"><i class="bi bi-geo-alt-fill me-1"></i>{{ rq.area_district }}</span>
+          </div>
+
+          <h5 class="fw-bold mb-1">{{ rq.title }}</h5>
+          <div class="small text-muted">
+            <i class="bi bi-person-circle me-1"></i><strong>{{ rq.full_name or rq.username }}</strong>
+            {% if rq.is_verified %}<span class="text-success ms-1"><i class="bi bi-patch-check-fill"></i> Đã xác minh</span>{% endif %}
+            · Đăng lúc {{ rq.time_str }}
+            {% if rq.move_in_date %} · <span class="text-dark">Dự kiến ở: <strong>{{ rq.move_in_date }}</strong></span>{% endif %}
+          </div>
+        </div>
+
+        <div class="text-md-end">
+          <div class="text-danger fw-bold fs-5 mb-2">Tối đa {{ "{:,}".format(rq.max_budget) }} đ/tháng</div>
+          <div class="d-flex flex-wrap gap-2 justify-content-md-end">
+            {% if session.get('user_id') != rq.user_id %}
+              <a href="{{ url_for('features.chat_with_requester', req_id=rq.id) }}" class="btn btn-success btn-sm fw-semibold">
+                <i class="bi bi-chat-dots-fill me-1"></i>Nhắn tin trực tiếp
+              </a>
+            {% endif %}
+            {% if session.get('user_id') == rq.user_id or is_admin %}
+              <form method="POST" action="{{ url_for('features.toggle_request_status', req_id=rq.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-sm {{ 'btn-outline-secondary' if rq.status == 'open' else 'btn-outline-success' }}">
+                  {{ 'Đánh dấu Đã tìm được' if rq.status == 'open' else 'Mở lại tin tìm' }}
+                </button>
+              </form>
+              <form method="POST" action="{{ url_for('features.delete_room_request', req_id=rq.id) }}" class="d-inline"
+                    onsubmit="return confirm('Xóa tin tìm trọ này?');">
+                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {% if rq.description %}
+      <p class="text-secondary mb-3 mt-2" style="white-space: pre-line;">{{ rq.description }}</p>
+      {% endif %}
+
+      <!-- KHU VUC BINH LUAN / CHAO PHONG -->
+      <div class="bg-light rounded p-3 mt-3">
+        <div class="fw-semibold small text-dark mb-2">
+          <i class="bi bi-chat-left-text text-primary me-1"></i>Chủ trọ chào phòng & Bình luận ({{ rq.comments|length }})
+        </div>
+
+        {% for cm in rq.comments %}
+        <div class="bg-white rounded p-2 px-3 mb-2 border">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+            <div>
+              <span class="fw-bold small">{{ cm.full_name or cm.username }}</span>
+              {% if cm.role == 'landlord' %}
+                <span class="badge bg-primary ms-1">Chủ trọ</span>
+              {% else %}
+                <span class="badge bg-secondary ms-1">Sinh viên</span>
+              {% endif %}
+              {% if cm.is_verified %}
+                <i class="bi bi-patch-check-fill text-success small ms-1" title="Đã xác minh CCCD"></i>
+              {% endif %}
+            </div>
+            <small class="text-muted">{{ cm.time_str }}</small>
+          </div>
+          <p class="mb-1 mt-1 small text-dark" style="white-space: pre-line;">{{ cm.comment }}</p>
+          {% if cm.room_id and cm.room_title %}
+          <a href="{{ url_for('room_detail', room_id=cm.room_id) }}" target="_blank"
+             class="d-inline-flex align-items-center gap-2 text-decoration-none bg-primary bg-opacity-10 text-primary px-2 py-1 rounded small fw-semibold mt-1">
+            <i class="bi bi-house-door-fill"></i>Xem phòng gợi ý: {{ cm.room_title }} ({{ "{:,}".format(cm.room_price) }} đ/tháng)
+          </a>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="text-muted small mb-2">Chưa có chủ trọ nào bình luận. Hãy là người đầu tiên giới thiệu phòng phù hợp!</div>
+        {% endfor %}
+
+        {% if session.get('user_id') %}
+        <form method="POST" action="{{ url_for('features.comment_room_request', req_id=rq.id) }}" class="mt-2">
+          {% if my_rooms %}
+          <div class="mb-2">
+            <select name="room_id" class="form-select form-select-sm">
+              <option value="">-- Đính kèm link phòng của bạn (không bắt buộc) --</option>
+              {% for mr in my_rooms %}
+                <option value="{{ mr.id }}">Phòng: {{ mr.title }} ({{ "{:,}".format(mr.price) }} đ/tháng)</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="input-group input-group-sm">
+            <input type="text" name="comment" class="form-control" required
+                   placeholder="{{ 'Nhập lời chào phòng trống, giá điện nước...' if my_rooms else 'Nhập bình luận hoặc rủ ở ghép...' }}">
+            <button type="submit" class="btn btn-primary fw-semibold px-3">Gửi</button>
+          </div>
+        </form>
+        {% else %}
+        <div class="small text-muted mt-2"><a href="/login">Đăng nhập</a> để bình luận hoặc chào phòng cho bạn sinh viên này.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center py-5 bg-white rounded shadow-sm">
+    <p class="text-muted fs-5 mb-2">Chưa có tin tìm trọ nào khớp với bộ lọc.</p>
+    {% if session.get('user_id') %}
+    <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#newRequestBox">Đăng tin tìm trọ đầu tiên</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

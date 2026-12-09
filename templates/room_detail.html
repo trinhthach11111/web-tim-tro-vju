@@ -1,5 +1,13 @@
 ﻿{% extends "base.html" %}
-{% block title %}{{ room.title }} - Chi tiết phòng trọ{% endblock %}
+{% block title %}{{ room.title }} - Chi tiết phòng trọ
+{% if session.get('user_id') and session.get('user_id') != room.owner_id %}
+                
+{% endif %}
+
+{% if session.get('user_id') and session.get('user_id') != room.owner_id %}
+
+{% endif %}
+{% endblock %}
 
 {% block content %}
 <!-- Thư viện Bản đồ Leaflet.js & Trình xem 360° Pannellum.js -->
@@ -113,7 +121,18 @@
                             <span class="badge bg-warning text-dark fs-6">Phòng xịn</span>
                         {% endif %}
 
+                        {% if room.is_available is not none and room.is_available == 0 %}
+                            <span class="badge bg-secondary fs-6"><i class="bi bi-door-closed me-1"></i>Đã cho thuê</span>
+                        {% else %}
+                            <span class="badge bg-primary fs-6"><i class="bi bi-door-open me-1"></i>Còn phòng</span>
+                        {% endif %}
+
                         {% if session.get('user_id') == room.owner_id %}
+                        <form action="{{ url_for('features.toggle_room_status', room_id=room.id) }}" method="POST" class="d-inline">
+                            <button type="submit" class="btn btn-sm {{ 'btn-outline-secondary' if (room.is_available is none or room.is_available == 1) else 'btn-success' }}">
+                                <i class="bi bi-arrow-repeat me-1"></i>{{ 'Đánh dấu Đã cho thuê' if (room.is_available is none or room.is_available == 1) else 'Mở lại Còn phòng' }}
+                            </button>
+                        </form>
                         <a href="{{ url_for('edit_room', room_id=room.id) }}" class="btn btn-outline-primary btn-sm">
                             <i class="bi bi-pencil-square me-1"></i>Sửa tin
                         </a>
@@ -222,6 +241,14 @@
                 <a href="https://www.google.com/maps?q={{ room.latitude }},{{ room.longitude }}" target="_blank" class="btn btn-outline-primary w-100 fw-semibold">
                     <i class="bi bi-sign-turn-right me-1"></i>Chỉ đường trên Google Maps
                 </a>
+
+                {% if session.get('user_id') and session.get('user_id') != room.owner_id %}
+                <button type="button" class="btn btn-outline-danger btn-sm w-100 mt-2" data-bs-toggle="modal" data-bs-target="#reportRoomModal">
+                    <i class="bi bi-flag me-1"></i>Báo cáo tin sai sự thật
+                </button>
+                {% elif not session.get('user_id') %}
+                <a href="/login" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-flag me-1"></i>Đăng nhập để báo cáo tin</a>
+                {% endif %}
             </div>
         </div>
 
@@ -269,4 +296,47 @@
     });
     {% endif %}
 </script>
+
+{% if session.get('user_id') and session.get('user_id') != room.owner_id %}
+<div class="modal fade" id="reportRoomModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="{{ url_for('features.report_room', room_id=room.id) }}" class="modal-content border-0 shadow">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-flag-fill me-2"></i>Báo cáo bài đăng vi phạm</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Lý do báo cáo <span class="text-danger">*</span></label>
+          <select name="reason" class="form-select" required>
+            <option value="">-- Chọn lý do vi phạm --</option>
+            <option value="Giá ảo / Sai giá thực tế">Giá ảo / Sai giá thực tế</option>
+            <option value="Hình ảnh không đúng thực tế">Hình ảnh không đúng thực tế</option>
+            <option value="Phòng đã hết nhưng không cập nhật">Phòng đã hết nhưng không cập nhật</option>
+            <option value="Nghi ngờ lừa đảo / Môi giới trá hình">Nghi ngờ lừa đảo / Môi giới trá hình</option>
+            <option value="Nội dung phản cảm / Spam">Nội dung phản cảm / Spam</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold">Mô tả chi tiết (không bắt buộc)</label>
+          <textarea name="details" class="form-control" rows="3" placeholder="Nhập thêm thông tin để Quản trị viên dễ kiểm tra..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+        <button type="submit" class="btn btn-danger fw-semibold"><i class="bi bi-send-fill me-1"></i>Gửi báo cáo</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var m = document.getElementById("reportRoomModal");
+  if (m && m.parentElement !== document.body) {
+    document.body.appendChild(m);
+  }
+});
+</script>
+{% endif %}
+
 {% endblock %}

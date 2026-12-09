@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}Quản trị hệ thống - TrọSinhViên VJU{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h3 class="fw-bold mb-0 text-danger"><i class="bi bi-shield-lock-fill me-2"></i>Bảng điều khiển Quản trị viên</h3>
+    <small class="text-muted">Kiểm duyệt tin đăng, xử lý báo cáo vi phạm và quản lý tài khoản người dùng</small>
+  </div>
+  <a href="/" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Về trang chủ</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card border-0 shadow-sm text-white" style="background:#dc3545!important;">
+      <div class="card-body">
+        <div class="small opacity-75">Báo cáo chờ xử lý</div>
+        <div class="fs-2 fw-bold">{{ stats.pending_reports }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card border-0 shadow-sm text-white" style="background:#0d6efd!important;">
+      <div class="card-body">
+        <div class="small opacity-75">Tổng số phòng trọ</div>
+        <div class="fs-2 fw-bold">{{ stats.total_rooms }} <span class="fs-6 fw-normal">({{ stats.hidden_rooms }} ẩn)</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card border-0 shadow-sm text-white" style="background:#198754!important;">
+      <div class="card-body">
+        <div class="small opacity-75">Tổng tài khoản</div>
+        <div class="fs-2 fw-bold">{{ stats.total_users }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card border-0 shadow-sm text-white" style="background:#212529!important;">
+      <div class="card-body">
+        <div class="small opacity-75">Tài khoản bị khóa</div>
+        <div class="fs-2 fw-bold">{{ stats.banned_users }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item">
+    <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-reports" type="button">
+      <i class="bi bi-flag-fill text-danger me-1"></i>Báo cáo vi phạm ({{ reports|length }})
+    </button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-rooms" type="button">
+      <i class="bi bi-houses-fill text-primary me-1"></i>Quản lý phòng trọ ({{ rooms|length }})
+    </button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-users" type="button">
+      <i class="bi bi-people-fill text-success me-1"></i>Quản lý tài khoản ({{ users|length }})
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content">
+  <!-- TAB 1: BAO CAO VI PHAM -->
+  <div class="tab-pane fade show active" id="tab-reports">
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Phòng bị báo cáo</th>
+              <th>Người báo cáo</th>
+              <th>Lý do & Chi tiết</th>
+              <th>Trạng thái</th>
+              <th class="text-end">Xử lý</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rp in reports %}
+            <tr>
+              <td>
+                <a href="{{ url_for('room_detail', room_id=rp.room_id) }}" target="_blank" class="fw-bold text-decoration-none">{{ rp.room_title }}</a>
+                <div class="small text-muted">Chủ tin: {{ rp.owner_name or 'N/A' }} {% if rp.is_hidden %}<span class="badge bg-secondary">Đang ẩn</span>{% endif %}</div>
+              </td>
+              <td>{{ rp.reporter_name }}<div class="small text-muted">{{ rp.created_at.strftime('%d/%m/%Y %H:%M') if rp.created_at else '' }}</div></td>
+              <td>
+                <span class="badge bg-warning text-dark">{{ rp.reason }}</span>
+                {% if rp.details %}<div class="small text-secondary mt-1">{{ rp.details }}</div>{% endif %}
+              </td>
+              <td>
+                {% if not rp.status or rp.status == 'pending' %}<span class="badge bg-danger">Chờ xử lý</span>
+                {% elif rp.status == 'resolved' %}<span class="badge bg-success">Đã ẩn bài</span>
+                {% else %}<span class="badge bg-secondary">Đã bỏ qua</span>{% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                {% if not rp.status or rp.status == 'pending' %}
+                <form method="POST" action="{{ url_for('features.admin_handle_report', report_id=rp.id, action='hide_room') }}" class="d-inline">
+                  <button type="submit" class="btn btn-sm btn-danger">Ẩn bài đăng</button>
+                </form>
+                <form method="POST" action="{{ url_for('features.admin_handle_report', report_id=rp.id, action='dismiss') }}" class="d-inline">
+                  <button type="submit" class="btn btn-sm fw-semibold ms-1" style="background:#e9ecef;color:#212529;border:1px solid #adb5bd;">Bỏ qua</button>
+                </form>
+                {% else %}
+                <span class="text-muted small">Đã xong</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-4 text-muted">Chưa có báo cáo vi phạm nào.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: QUAN LY PHONG -->
+  <div class="tab-pane fade" id="tab-rooms">
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Tiêu đề phòng</th>
+              <th>Giá / Khu vực</th>
+              <th>Chủ trọ</th>
+              <th>Hiển thị</th>
+              <th class="text-end">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rooms %}
+            <tr>
+              <td>#{{ r.id }}</td>
+              <td>
+                <a href="{{ url_for('room_detail', room_id=r.id) }}" target="_blank" class="fw-semibold text-decoration-none">{{ r.title }}</a>
+                {% if r.pending_reports > 0 %}<span class="badge bg-danger ms-1">{{ r.pending_reports }} báo cáo</span>{% endif %}
+              </td>
+              <td><span class="text-danger fw-semibold">{{ "{:,}".format(r.price) }}đ</span> · {{ r.area_district }}</td>
+              <td>{{ r.owner_name or 'N/A' }}</td>
+              <td>
+                {% if r.is_hidden == 1 %}<span class="badge bg-secondary">Đang bị ẩn</span>
+                {% else %}<span class="badge bg-success">Đang hiển thị</span>{% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <form method="POST" action="{{ url_for('features.admin_toggle_room_hide', room_id=r.id) }}" class="d-inline">
+                  <button type="submit" class="btn btn-sm {{ 'btn-success' if r.is_hidden == 1 else 'btn-outline-danger' }}">
+                    {{ 'Mở hiển thị' if r.is_hidden == 1 else 'Ẩn bài' }}
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: QUAN LY TAI KHOAN -->
+  <div class="tab-pane fade" id="tab-users">
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Tài khoản</th>
+              <th>Liên hệ</th>
+              <th>Vai trò / Quyền</th>
+              <th>Trạng thái</th>
+              <th class="text-end">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td>#{{ u.id }}</td>
+              <td class="fw-bold">{{ u.username }} <div class="small fw-normal text-muted">{{ u.full_name or '' }}</div></td>
+              <td class="small">{{ u.email }}<br>{{ u.phone or 'Chưa có SĐT' }}</td>
+              <td>
+                <span class="badge bg-info text-dark">{{ 'Chủ trọ' if u.role == 'landlord' else 'Sinh viên' }}</span>
+                {% if u.is_admin == 1 %}<span class="badge bg-danger">Admin</span>{% endif %}
+                {% if u.is_verified %}<span class="badge bg-success">Đã xác minh CCCD</span>{% endif %}
+              </td>
+              <td>
+                {% if u.is_banned == 1 %}<span class="badge bg-dark">Đã khóa</span>
+                {% else %}<span class="badge bg-success">Hoạt động</span>{% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                {% if u.id != session.get('user_id') %}
+                <form method="POST" action="{{ url_for('features.admin_manage_user', target_id=u.id, action='toggle_admin') }}" class="d-inline">
+                  <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Gỡ Admin' if u.is_admin == 1 else 'Cấp Admin' }}</button>
+                </form>
+                <form method="POST" action="{{ url_for('features.admin_manage_user', target_id=u.id, action='toggle_ban') }}" class="d-inline">
+                  <button type="submit" class="btn btn-sm {{ 'btn-success' if u.is_banned == 1 else 'btn-outline-danger' }}">
+                    {{ 'Mở khóa' if u.is_banned == 1 else 'Khóa nick' }}
+                  </button>
+                </form>
+                {% else %}
+                <span class="text-muted small">Tài khoản của bạn</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

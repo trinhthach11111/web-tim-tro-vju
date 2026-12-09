@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block content %}
 <div class="container py-4">
   <div class="card shadow-sm border-0" style="min-height: 72vh;">
@@ -65,10 +65,18 @@
               {% set is_me = (m.sender_id == current_user_id) %}
               <div class="d-flex flex-column mb-2 {{ 'align-items-end' if is_me else 'align-items-start' }}">
                 <div class="px-3 py-2 rounded-3 shadow-sm {{ 'bg-primary text-white' if is_me else 'bg-white text-dark border' }}"
-                     style="max-width: 75%;">
-                  {% if m.image_url %}<img src="{{ url_for('static', filename='uploads/chat/' + m.image_url) }}" class="img-fluid rounded-2 mb-1 d-block" style="max-height:220px;cursor:zoom-in;" onclick="openChatImg(this.src)">{% endif %}{% if m.content %}<div style="white-space:pre-wrap;word-break:break-word;">{{ m.content }}</div>{% endif %}
+                     style="max-width: min(78%, 340px);">
+                  {% if m.image_url %}
+                    <img src="{{ url_for('static', filename='uploads/chat/' + m.image_url) }}"
+                         class="img-fluid rounded-2 mb-1 d-block"
+                         style="max-height: 220px; width: auto; max-width: 100%; cursor: zoom-in;"
+                         onclick="openChatImg(this.src)">
+                  {% endif %}
+                  {% if m.content %}
+                    <div style="white-space:pre-wrap;word-break:break-word;">{{ m.content }}</div>
+                  {% endif %}
                   <div class="text-end mt-1" style="font-size: 0.7rem; opacity: 0.75;">
-                    {{ m.created_at.strftime('%H:%M %d/%m') if m.created_at else '' }}
+                    {{ m.time_str or '' }}
                   </div>
                 </div>
                 {% if is_me %}
@@ -106,61 +114,135 @@
           <script>
 const convId = {{ active_conv.id }}, currentUserId = {{ current_user_id }}, chatBox = document.getElementById("chatBox");
 chatBox.scrollTop = chatBox.scrollHeight;
-let pickedImg = null, lastSig = "";
-function openChatImg(src) { document.getElementById("chatModalImg").src = src; document.getElementById("chatModal").classList.replace("d-none", "d-flex"); }
-function esc(t) { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+let pickedImg = null, isPicking = false, lastSig = "";
+
+function openChatImg(src) {
+  document.getElementById("chatModalImg").src = src;
+  document.getElementById("chatModal").classList.replace("d-none", "d-flex");
+}
+
+function esc(t) {
+  const d = document.createElement("div");
+  d.textContent = t;
+  return d.innerHTML;
+}
+
 function shrinkImg(file) {
   return new Promise(res => {
-    if (!file || !file.type.startsWith("image/") || file.size < 400*1024) return res(file);
-    let ok = false; const done = r => { if (!ok) { ok = true; res(r); } }; setTimeout(() => done(file), 5000);
-    if (typeof createImageBitmap === "function") {
-      createImageBitmap(file, { resizeWidth: 1280, resizeQuality: "medium" }).then(b => {
-        const c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
-        c.getContext("2d").drawImage(b, 0, 0); if (b.close) b.close();
-        c.toBlob(bl => done(bl ? new File([bl], "chat.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.78);
-      }).catch(() => done(file));
-    } else done(file);
+    if (!file || !file.type.startsWith("image/") || file.size < 350 * 1024) return res(file);
+    let doneFlag = false;
+    const finish = r => { if (!doneFlag) { doneFlag = true; res(r); } };
+    setTimeout(() => finish(file), 4500);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 1280;
+        let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else { w = Math.round(w * maxSide / h); h = maxSide; }
+        }
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        c.toBlob(bl => finish(bl ? new File([bl], "chat.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.8);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        finish(file);
+      }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); finish(file); };
+    img.src = url;
   });
 }
+
 async function onPick(inp) {
-  const f = inp.files && inp.files[0]; if (!f) return;
-  const bar = document.getElementById("chatPrevBar"), meta = document.getElementById("chatPrevMeta");
-  bar.classList.replace("d-none", "d-flex"); meta.textContent = "Đang tối ưu ảnh...";
-  pickedImg = await shrinkImg(f);
-  document.getElementById("chatPrevImg").src = URL.createObjectURL(pickedImg);
-  meta.textContent = Math.round(pickedImg.size / 1024) + " KB"; inp.value = "";
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  isPicking = true;
+  const btn = document.getElementById("btnSend");
+  const bar = document.getElementById("chatPrevBar");
+  const meta = document.getElementById("chatPrevMeta");
+  btn.disabled = true;
+  bar.classList.replace("d-none", "d-flex");
+  meta.textContent = "Đang tối ưu ảnh...";
+  try {
+    pickedImg = await shrinkImg(f);
+    document.getElementById("chatPrevImg").src = URL.createObjectURL(pickedImg);
+    meta.textContent = Math.max(1, Math.round(pickedImg.size / 1024)) + " KB";
+  } finally {
+    inp.value = "";
+    isPicking = false;
+    btn.disabled = false;
+  }
 }
+
 document.getElementById("btnCam").onclick = () => document.getElementById("chatCam").click();
 document.getElementById("btnGal").onclick = () => document.getElementById("chatGal").click();
 document.getElementById("chatCam").onchange = e => onPick(e.target);
 document.getElementById("chatGal").onchange = e => onPick(e.target);
-document.getElementById("btnDelPrev").onclick = () => { pickedImg = null; document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none"); };
+document.getElementById("btnDelPrev").onclick = () => {
+  pickedImg = null;
+  document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none");
+};
+
 async function loadMessages(force = false) {
   try {
-    const res = await fetch(`/api/messages/${convId}`); if (!res.ok) return;
-    const data = await res.json(), sig = JSON.stringify(data.messages);
-    if (sig === lastSig && !force) return; lastSig = sig;
-    const atBot = force || (chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 80);
+    const res = await fetch(`/api/messages/${convId}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const sig = JSON.stringify(data.messages);
+    if (sig === lastSig && !force) return;
+    lastSig = sig;
+    const atBot = force || (chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 90);
     chatBox.innerHTML = data.messages.map(m => {
-      const me = m.sender_id === currentUserId, img = (m.image_url || "").replace(/[^a-zA-Z0-9._-]/g, "");
-      const imgH = img ? `<img src="/static/uploads/chat/${img}" class="img-fluid rounded-2 mb-1 d-block" style="max-height:220px;cursor:zoom-in;" onclick="openChatImg(this.src)">` : "";
+      const me = m.sender_id === currentUserId;
+      const img = (m.image_url || "").replace(/[^a-zA-Z0-9._-]/g, "");
+      const imgH = img ? `<img src="/static/uploads/chat/${img}" class="img-fluid rounded-2 mb-1 d-block" style="max-height:220px;width:auto;max-width:100%;cursor:zoom-in;" onclick="openChatImg(this.src)">` : "";
       const txtH = m.content ? `<div style="white-space:pre-wrap;word-break:break-word;">${esc(m.content)}</div>` : "";
-      const st = me ? (m.is_read ? `<small class="mt-1 px-1 text-primary fw-semibold" style="font-size:.72rem"><i class="bi bi-check2-all"></i> Đã xem</small>` : `<small class="mt-1 px-1 text-muted" style="font-size:.72rem"><i class="bi bi-check2"></i> Đã gửi</small>`) : "";
-      return `<div class="d-flex flex-column mb-2 ${me?'align-items-end':'align-items-start'}"><div class="px-3 py-2 rounded-3 shadow-sm ${me?'bg-primary text-white':'bg-white text-dark border'}" style="max-width:75%">${imgH}${txtH}<div class="text-end mt-1" style="font-size:.7rem;opacity:.75">${m.time_str||''}</div></div>${st}</div>`;
+      const st = me ? (m.is_read
+        ? `<small class="mt-1 px-1 text-primary fw-semibold" style="font-size:.72rem"><i class="bi bi-check2-all"></i> Đã xem</small>`
+        : `<small class="mt-1 px-1 text-muted" style="font-size:.72rem"><i class="bi bi-check2"></i> Đã gửi</small>`) : "";
+      return `<div class="d-flex flex-column mb-2 ${me ? 'align-items-end' : 'align-items-start'}"><div class="px-3 py-2 rounded-3 shadow-sm ${me ? 'bg-primary text-white' : 'bg-white text-dark border'}" style="max-width:min(78%, 340px);">${imgH}${txtH}<div class="text-end mt-1" style="font-size:.7rem;opacity:.75">${esc(m.time_str || '')}</div></div>${st}</div>`;
     }).join("");
     if (atBot) chatBox.scrollTop = chatBox.scrollHeight;
   } catch (e) {}
 }
+
 document.getElementById("chatForm").onsubmit = async e => {
   e.preventDefault();
-  const inp = document.getElementById("msgInput"), btn = document.getElementById("btnSend"), txt = inp.value.trim();
-  if (!txt && !pickedImg) return;
+  if (isPicking) return;
+  const inp = document.getElementById("msgInput"), btn = document.getElementById("btnSend");
+  const txt = inp.value.trim(), fileToSend = pickedImg;
+  if (!txt && !fileToSend) return;
   btn.disabled = true;
-  const fd = new FormData(); fd.append("conversation_id", convId); fd.append("content", txt);
-  if (pickedImg) fd.append("image", pickedImg);
-  inp.value = ""; pickedImg = null; document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none");
-  try { await fetch("/api/send-message", { method: "POST", body: fd }); await loadMessages(true); } finally { btn.disabled = false; }
+  const oldLabel = btn.textContent;
+  btn.textContent = fileToSend ? "Đang gửi..." : "...";
+  const fd = new FormData();
+  fd.append("conversation_id", convId);
+  fd.append("content", txt);
+  if (fileToSend) fd.append("image", fileToSend, fileToSend.name || "chat.jpg");
+  inp.value = "";
+  pickedImg = null;
+  document.getElementById("chatPrevBar").classList.replace("d-flex", "d-none");
+  try {
+    const res = await fetch("/api/send-message", { method: "POST", body: fd });
+    if (!res.ok) {
+      alert("Gửi tin nhắn/ảnh thất bại, vui lòng thử lại.");
+    } else {
+      await loadMessages(true);
+    }
+  } catch (err) {
+    alert("Lỗi kết nối mạng khi gửi tin nhắn.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
 };
+
+loadMessages(true);
 setInterval(() => loadMessages(false), 2500);
 </script>
         {% else %}

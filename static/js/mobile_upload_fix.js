@@ -30,7 +30,7 @@ document.addEventListener("DOMContentLoaded", function () {
       } else finish(file);
     });
   }
-  document.querySelectorAll('input[type="file"]:not([data-no-global])').forEach(function (input) {
+  document.querySelectorAll('input[type="file"]:not(#chatCam):not(#chatGal):not([data-no-global])').forEach(function (input) {
     input.addEventListener("change", async function () {
       var files = Array.from(input.files || []);
       if (!files.length) return;

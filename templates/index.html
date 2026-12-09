@@ -67,6 +67,12 @@ function vjuQuickSearch(kw) {
             <div class="col-md-2 d-flex align-items-end">
                 <button type="submit" class="btn btn-primary w-100 fw-semibold"><i class="bi bi-funnel me-1"></i>Lọc phòng</button>
             </div>
+            <div class="col-12 pt-1">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="only_available" value="1" id="chkAvail" {% if only_available == '1' %}checked{% endif %} onchange="this.form.submit()">
+                    <label class="form-check-label small fw-semibold text-secondary" for="chkAvail">Chỉ hiển thị các phòng đang còn trống</label>
+                </div>
+            </div>
         </form>
     </div>
 </div>
@@ -93,6 +99,12 @@ function vjuQuickSearch(kw) {
                     <span class="badge bg-info text-dark position-absolute top-0 start-0 m-2">Đủ để ở</span>
                 {% else %}
                     <span class="badge bg-warning text-dark position-absolute top-0 start-0 m-2">Phòng xịn</span>
+                {% endif %}
+
+                {% if room.is_available is not none and room.is_available == 0 %}
+                    <span class="badge bg-dark bg-opacity-75 position-absolute top-0 end-0 m-2"><i class="bi bi-door-closed me-1"></i>Đã cho thuê</span>
+                {% else %}
+                    <span class="badge bg-primary position-absolute top-0 end-0 m-2"><i class="bi bi-door-open me-1"></i>Còn phòng</span>
                 {% endif %}
             </div>
 

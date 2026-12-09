@@ -165,6 +165,7 @@ def home():
     district = request.args.get('district', '').strip()
     tier = request.args.get('tier', '').strip()
     max_price = request.args.get('max_price', '').strip()
+    only_available = request.args.get('only_available', '').strip()
 
     query = """
         SELECT r.*,
@@ -172,7 +173,7 @@ def home():
                (SELECT ROUND(AVG(rating), 1) FROM reviews WHERE room_id = r.id) AS avg_rating,
                (SELECT COUNT(*) FROM reviews WHERE room_id = r.id) AS review_count
         FROM rooms r
-        WHERE 1=1
+        WHERE COALESCE(r.is_hidden, 0) = 0
     """
     params = []
 
@@ -186,7 +187,9 @@ def home():
         query += " AND r.price <= %s"
         params.append(int(max_price))
 
-    query += " ORDER BY r.created_at DESC"
+    if only_available == '1':
+        query += " AND COALESCE(r.is_available, 1) = 1"
+    query += " ORDER BY COALESCE(r.is_available, 1) DESC, r.created_at DESC"
 
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -195,7 +198,7 @@ def home():
     cursor.close()
     conn.close()
 
-    return render_template('index.html', rooms=rooms, selected_district=district, selected_tier=tier, max_price=max_price)
+    return render_template('index.html', rooms=rooms, selected_district=district, selected_tier=tier, max_price=max_price, only_available=only_available)
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
@@ -238,9 +241,13 @@ def login():
         conn.close()
 
         if user and check_password_hash(user['password_hash'], password):
+            if user.get('is_banned'):
+                flash('Tài khoản của bạn đã bị khóa do vi phạm quy định hệ thống.', 'danger')
+                return render_template('login.html')
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['role'] = user['role']
+            session['is_admin'] = int(user.get('is_admin') or 0)
             flash(f"Chào mừng {user['username']} quay trở lại!", 'success')
             return redirect(url_for('home'))
         else:

@@ -6,3 +6,9 @@ static/uploads/*
 !static/uploads/.gitkeep
 
 private_uploads/
+
+venv/
+__pycache__/
+*.pyc
+.env
+*.bak
