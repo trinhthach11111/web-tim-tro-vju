@@ -37,3 +37,17 @@ web-tim-tro-vju/
 ├── database/           # Tệp sao lưu và khởi tạo schema SQL
 ├── static/             # Tài nguyên tĩnh (CSS, JS tối ưu upload di động, thư mục uploads)
 └── templates/          # Giao diện HTML (Jinja2 templates)
+
+---
+
+## Hồ sơ dự án (`docs/`) & Phiên bản bàn giao (`v1.0-release`)
+- **Trang demo trực tuyến:** `http://sv25.bcse-vju.com`
+- **Tài liệu khởi tạo & yêu cầu:** `docs/PROJECT.md`
+- **Kế hoạch 4 tuần & mốc Git:** `docs/PLAN.md`
+- **Quản lý rủi ro & xử lý lỗi:** `docs/RISKS.md`
+- **Báo cáo 20 ca kiểm thử:** `docs/TEST-REPORT.md`
+- **Biên bản bàn giao:** `docs/RELEASE.md`
+
+## Phần tự thực hiện & Nguồn tái sử dụng
+- **Tự thực hiện:** Thiết kế CSDL 9 bảng (`database/schema.sql`), toàn bộ backend Flask (`app.py`, `features.py`, `db.py`), 11 giao diện HTML/CSS, nén ảnh di động (`mobile_upload_fix.js`), nhắn tin 1-1, Góc tìm trọ, kiểm duyệt Admin và triển khai Nginx/systemd.
+- **Thư viện & AI hỗ trợ:** Flask, MySQL, Bootstrap 5, Leaflet.js, Pannellum; sử dụng Gemini hỗ trợ rà soát lỗi giao diện (modal z-index), tối ưu SQL và chuẩn hóa tài liệu.
